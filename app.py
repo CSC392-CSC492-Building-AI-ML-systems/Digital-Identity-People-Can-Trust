@@ -31,10 +31,24 @@ from inference_engine import (
     sync_from_fl_server,
     push_dp_delta_to_fl_server,
 )
+from modelVF.inference.combined_inference import CombinedScorer
+from modelVF.inference.gameplay_shadow import (
+    GameplayShadowSession, MAX_GAMEPLAY_REQUEST_BYTES, submit_gameplay_sample,
+)
 
 app = Flask(__name__)
 
 ML_MODEL, ML_MEAN, ML_STD = load_model()
+GAMEPLAY_SCORER = None
+if cfg.GAMEPLAY_SHADOW_ENABLED:
+    try:
+        GAMEPLAY_SCORER = CombinedScorer.from_checkpoints(gameplay_path=cfg.GAMEPLAY_CHECKPOINT_PATH)
+        if not GAMEPLAY_SCORER.gameplay.include_log_bet_fraction:
+            raise ValueError("Browser gameplay feature schema does not match checkpoint")
+    except Exception as exc:
+        # Experimental gameplay scoring must not prevent the existing app starting.
+        GAMEPLAY_SCORER = None
+        app.logger.warning("Gameplay shadow scoring unavailable: %s", type(exc).__name__)
 
 active_sessions = {}
 verification_sessions = {}
@@ -194,6 +208,7 @@ def start_session():
         "last_ts": None,
         "last_v": 0.0,
         "last_a": 0.0,
+        "gameplay_shadow": GameplayShadowSession() if GAMEPLAY_SCORER is not None else None,
     }
 
     return jsonify({
@@ -202,6 +217,7 @@ def start_session():
         "hmac_secret": hmac_secret,
         "zkp_proof": zkp_proof,
         "fl_round": fl_round,
+        "gameplay_shadow": GAMEPLAY_SCORER is not None,
     }), 200
 
 
@@ -261,6 +277,9 @@ def submit_telemetry():
                 session["feature_window"].popleft()
 
         if eval_res["action"] != "pass":
+            monitor = session.get("gameplay_shadow")
+            if monitor is not None:
+                monitor.close()
             return jsonify({
                 "message": "stop",
                 "reason": eval_res["reason"],
@@ -272,6 +291,15 @@ def submit_telemetry():
             push_dp_delta_to_fl_server(session)
 
     return jsonify({"message": "pass"}), 200
+
+
+@app.route('/api/telemetry/gameplay', methods=['POST'])
+def submit_gameplay_telemetry():
+    """Score browser-derived gameplay features in shadow mode only."""
+    if request.content_length is not None and request.content_length > MAX_GAMEPLAY_REQUEST_BYTES:
+        return jsonify({"error": "Gameplay request too large"}), 413
+    result, status = submit_gameplay_sample(request.get_json(silent=True), active_sessions, GAMEPLAY_SCORER)
+    return jsonify(result), status
 
 
 @app.route('/api/session/end', methods=['POST'])
@@ -286,6 +314,9 @@ def end_session():
 
     if user_id in active_sessions:
         session = active_sessions[user_id]
+        monitor = session.get("gameplay_shadow")
+        if monitor is not None:
+            monitor.close()
         fl_status = push_dp_delta_to_fl_server(session)
 
         session["feature_window"].clear()
