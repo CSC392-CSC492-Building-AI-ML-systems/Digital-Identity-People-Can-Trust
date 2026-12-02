@@ -261,9 +261,12 @@ def submit_telemetry():
                 session["feature_window"].popleft()
 
         if eval_res["action"] != "pass":
+            reason = eval_res["reason"]
+            code = "minor" if "minor" in reason.lower() else "handoff"
             return jsonify({
                 "message": "stop",
-                "reason": eval_res["reason"],
+                "reason": reason,
+                "code": code,
                 "prob_minor": round(eval_res["prob_minor"], 4),
                 "prob_handoff": round(eval_res["prob_handoff"], 4),
             }), 403

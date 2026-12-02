@@ -7,7 +7,8 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Input } from './components/ui/input';
 import { Label } from './components/ui/label';
 import { Slider } from './components/ui/slider';
-import { useTelemetry } from './telemetry/use-telemetry';
+import { useTelemetry, VERIFICATION_STORAGE_KEY } from './telemetry/use-telemetry';
+import type { StopCode } from './telemetry/client';
 
 type Round = {
   size: number;
@@ -49,6 +50,37 @@ function createBombs(size: number, count: number) {
 
 function formatMultiplier(value: number) {
   return value >= 1_000_000 ? `${value.toExponential(2)}×` : `${value.toFixed(2)}×`;
+}
+
+function assuranceCopy(code: StopCode | null, reason: string) {
+  if (code === 'handoff') {
+    return {
+      title: 'Possible account handoff detected',
+      body: 'Play style changed mid-session in a way that looks like someone else may be using this account. Only players 19 or older may continue. Please verify your age again to keep playing.',
+    };
+  }
+  if (code === 'minor') {
+    return {
+      title: 'Age check required again',
+      body: 'We detected behaviour that does not match an of-age player. Gambling on SafeBet is limited to users 19+. Please verify your age again.',
+    };
+  }
+  if (code === 'security') {
+    return {
+      title: 'Session stopped for security',
+      body: reason || 'This session could not be trusted, so play was paused. Verify your age again to start a new monitored session.',
+    };
+  }
+  if (code === 'connection') {
+    return {
+      title: 'Monitoring interrupted',
+      body: reason || 'We lost contact with session monitoring. Verify your age again to restart a secure session.',
+    };
+  }
+  return {
+    title: 'Session stopped',
+    body: reason || 'Play was paused. Verify your age again to continue on SafeBet.',
+  };
 }
 
 type TileProps = {
@@ -108,10 +140,17 @@ export function MinesGameScreen() {
   const navigate = useNavigate();
   const telemetry = useTelemetry();
   const locked = telemetry.status === 'stopped';
+  const assurance = assuranceCopy(telemetry.code, telemetry.reason);
+  const showAssuranceDialog = locked;
 
   useEffect(() => {
     if (telemetry.status === 'unverified') navigate('/verify-age', { replace: true });
   }, [telemetry.status, navigate]);
+
+  function reverifyAge() {
+    sessionStorage.removeItem(VERIFICATION_STORAGE_KEY);
+    navigate('/verify-age', { replace: true });
+  }
 
   const round = game.round;
   const playing = round?.status === 'playing';
@@ -259,18 +298,39 @@ export function MinesGameScreen() {
               <MinesBoard round={round} gridSize={gridSize} resultOpen={game.resultOpen} onReveal={revealCell} />
             </div>
             {locked ? (
-              <div role="alert" className="absolute inset-0 grid place-items-center rounded-[32px] bg-[#221057]/90 p-6 text-center backdrop-blur-sm">
-                <div className="max-w-sm space-y-3">
-                  <h2 className="text-2xl font-semibold">Session stopped</h2>
-                  <p className="text-white/85">{telemetry.reason}</p>
-                </div>
-              </div>
+              <div aria-hidden="true" className="absolute inset-0 rounded-[32px] bg-[#221057]/90 backdrop-blur-sm" />
             ) : null}
           </div>
         </div>
       </div>
 
-      <Dialog open={game.resultOpen} onOpenChange={(open) => setGame((current) => ({ ...current, resultOpen: open }))}>
+      <Dialog open={showAssuranceDialog}>
+        <DialogContent className="overflow-hidden border-0 bg-[#faf8ff] p-7 text-[#24124f] shadow-2xl sm:max-w-md sm:p-8" showCloseButton={false}>
+          <DialogHeader className="relative items-center gap-2 text-center">
+            <DialogTitle className="text-2xl leading-tight font-semibold tracking-tight">
+              {assurance.title}
+            </DialogTitle>
+            <DialogDescription className="text-base leading-relaxed text-[#5c4d73]">
+              {assurance.body}
+            </DialogDescription>
+          </DialogHeader>
+          {telemetry.reason && telemetry.code !== 'handoff' && telemetry.code !== 'minor' ? (
+            <p className="text-center text-sm text-[#6b5c83]">{telemetry.reason}</p>
+          ) : null}
+          <DialogFooter className="relative mt-2 gap-2 border-0 bg-transparent sm:justify-center">
+            <Button
+              type="button"
+              size="lg"
+              className="h-11 w-full cursor-pointer bg-[#4c2c9e] text-white hover:bg-[#3d2284] sm:max-w-xs"
+              onClick={reverifyAge}
+            >
+              Verify age again
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!locked && game.resultOpen} onOpenChange={(open) => setGame((current) => ({ ...current, resultOpen: open }))}>
         <DialogContent className="overflow-hidden border-0 bg-[#faf8ff] p-7 text-[#24124f] shadow-2xl sm:max-w-sm sm:p-8" showCloseButton={false}>
           {round?.status === 'won' ? (
             <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl">
