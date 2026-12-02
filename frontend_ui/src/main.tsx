@@ -1,4 +1,4 @@
-import { StrictMode } from 'react';
+import { StrictMode, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, Navigate, Routes, Route, useNavigate } from 'react-router';
 import CircleHelp from 'lucide-react/dist/esm/icons/circle-help.mjs';
@@ -8,6 +8,13 @@ import { Label } from './components/ui/label';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './components/ui/tooltip';
 import { AgeVerificationFailureScreen, AgeVerificationScreen, PhoneDocumentScanner } from './age-verification';
 import { MinesGameScreen } from './mines-game';
+import {
+  loginUser,
+  readAuthSession,
+  registerUser,
+  writeAuthSession,
+} from './lib/auth';
+import { VERIFICATION_STORAGE_KEY } from './telemetry/use-telemetry';
 import './styles.css';
 
 function OpeningScreen() {
@@ -27,9 +34,14 @@ function OpeningScreen() {
           <li>Private and secure - we don’t collect your data*</li>
         </ul>
 
-        <Button type="button" variant="secondary" size="lg" className="mt-10 h-11 cursor-pointer px-6 text-base sm:mt-12" onClick={() => navigate('/register')}>
-          Get Started
-        </Button>
+        <div className="mt-10 flex w-full max-w-sm flex-col gap-3 sm:mt-12">
+          <Button type="button" variant="secondary" size="lg" className="h-11 cursor-pointer px-6 text-base" onClick={() => navigate('/register')}>
+            Get Started
+          </Button>
+          <Button type="button" variant="ghost" size="lg" className="h-11 cursor-pointer px-6 text-base text-white hover:bg-white/10 hover:text-white" onClick={() => navigate('/login')}>
+            Log In
+          </Button>
+        </div>
       </section>
     </main>
   );
@@ -38,6 +50,30 @@ function OpeningScreen() {
 function AuthScreen({ mode }: { mode: 'register' | 'login' }) {
   const isRegistration = mode === 'register';
   const navigate = useNavigate();
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function onSubmit() {
+    setError('');
+    setBusy(true);
+    try {
+      const session = isRegistration
+        ? await registerUser(username, password)
+        : await loginUser(username, password);
+      writeAuthSession(session);
+      if (isRegistration || !sessionStorage.getItem(VERIFICATION_STORAGE_KEY)) {
+        navigate('/verify-age');
+      } else {
+        navigate('/mines');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Something went wrong.');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <main className="grid min-h-svh place-items-center bg-[#221057] px-6 py-12 text-white">
@@ -53,37 +89,82 @@ function AuthScreen({ mode }: { mode: 'register' | 'login' }) {
           </Link>.
         </p>
 
-        <div className="mt-12 space-y-5">
+        <form
+          className="mt-12 space-y-5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void onSubmit();
+          }}
+        >
           <div className="space-y-2">
             <Label htmlFor="username">Username</Label>
-            <Input id="username" name="username" type="text" autoComplete="username" className="h-11 border-white/35 bg-white text-slate-950" />
+            <Input
+              id="username"
+              name="username"
+              type="text"
+              autoComplete="username"
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              className="h-11 border-white/35 bg-white text-slate-950"
+              required
+              minLength={3}
+              maxLength={32}
+            />
           </div>
           <div className="space-y-2">
             <Label htmlFor="password">Password</Label>
-            <Input id="password" name="password" type="password" autoComplete={isRegistration ? 'new-password' : 'current-password'} className="h-11 border-white/35 bg-white text-slate-950" />
+            <Input
+              id="password"
+              name="password"
+              type="password"
+              autoComplete={isRegistration ? 'new-password' : 'current-password'}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              className="h-11 border-white/35 bg-white text-slate-950"
+              required
+              minLength={6}
+            />
           </div>
-        </div>
 
-        <div className="mt-12">
-          {isRegistration ? (
-            <Tooltip>
-              <TooltipTrigger render={<Button type="button" variant="secondary" size="lg" className="h-11 w-full cursor-pointer gap-2 px-4 text-sm sm:text-base" onClick={() => navigate('/verify-age')} />}>
-                Verify Age with ZKP to Register
-                <CircleHelp aria-hidden="true" className="size-4 shrink-0 opacity-70" />
-              </TooltipTrigger>
-              <TooltipContent className="max-w-64 text-left leading-relaxed">
-                We require users to be 19 or older. Zero-knowledge proofs let us verify your age without revealing your date of birth.
-              </TooltipContent>
-            </Tooltip>
-          ) : (
-            <Button type="button" variant="secondary" size="lg" className="h-11 w-full cursor-pointer px-4 text-base">
-              Log In
-            </Button>
-          )}
-        </div>
+          {error ? <p role="alert" className="text-sm text-rose-200">{error}</p> : null}
+
+          <div className="pt-7">
+            {isRegistration ? (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="submit"
+                      variant="secondary"
+                      size="lg"
+                      disabled={busy}
+                      className="h-11 w-full cursor-pointer gap-2 px-4 text-sm sm:text-base"
+                    />
+                  }
+                >
+                  {busy ? 'Creating account…' : 'Create account & verify age'}
+                  <CircleHelp aria-hidden="true" className="size-4 shrink-0 opacity-70" />
+                </TooltipTrigger>
+                <TooltipContent className="max-w-64 text-left leading-relaxed">
+                  We save your username in a local database, then require a 19+ age proof before you can play. We do not store your date of birth.
+                </TooltipContent>
+              </Tooltip>
+            ) : (
+              <Button type="submit" variant="secondary" size="lg" disabled={busy} className="h-11 w-full cursor-pointer px-4 text-base">
+                {busy ? 'Logging in…' : 'Log In'}
+              </Button>
+            )}
+          </div>
+        </form>
       </section>
     </main>
   );
+}
+
+function RequireAuth({ children }: { children: ReactNode }) {
+  const auth = readAuthSession();
+  if (!auth) return <Navigate to="/login" replace />;
+  return children;
 }
 
 createRoot(document.getElementById('root')!).render(
@@ -98,7 +179,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/verify-age/success" element={<Navigate to="/verify-age" replace />} />
           <Route path="/verify-age/failure" element={<AgeVerificationFailureScreen />} />
           <Route path="/verify-age/scan" element={<PhoneDocumentScanner />} />
-          <Route path="/mines" element={<MinesGameScreen />} />
+          <Route path="/mines" element={<RequireAuth><MinesGameScreen /></RequireAuth>} />
         </Routes>
       </TooltipProvider>
     </BrowserRouter>

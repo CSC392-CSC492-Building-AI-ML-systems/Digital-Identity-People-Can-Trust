@@ -6,3 +6,5 @@ __pycache__/
 
 xkp/venv/
 .venv/
+data/
+*.db
