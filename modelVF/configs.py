@@ -6,6 +6,7 @@ is defined here so modules avoid scattered magic values.
 """
 
 from pathlib import Path
+import os
 
 # --- Directory & File Paths ---
 PROJECT_ROOT_DIR = Path(__file__).resolve().parents[1]
@@ -66,6 +67,26 @@ WINDOW_SIZE = 16
 STRIDE = 4
 MIN_SESSION_WINDOWS = 2
 MIN_TRAJECTORY_EVENTS = 10
+
+# --- Gameplay Feature Windowing (measured in completed bet actions) ---
+GAMEPLAY_BASELINE_SIZE = 16
+GAMEPLAY_WINDOW_SIZE = 8
+GAMEPLAY_HIDDEN_DIM = 32
+GAMEPLAY_MODEL_TYPE = "gameplay_mlp"
+GAMEPLAY_CHECKPOINT_PATH = MODEL_VF_DIR / "gameplay_model.pt"
+GAMEPLAY_LEGACY_CHECKPOINT_PATH = MODEL_VF_DIR / "gameplay_model_legacy.pt"
+GAMEPLAY_DATA_DIR = PROJECT_ROOT_DIR / "machine_learning" / "data"
+GAMEPLAY_EPOCHS = 5
+GAMEPLAY_BATCH_SIZE = 256
+# Independent synthetic augmentation is used for training only.
+GAMEPLAY_EXTRA_TRAIN_SEED = 101
+GAMEPLAY_EXTRA_TRAIN_NORMAL = 3000
+GAMEPLAY_EXTRA_TRAIN_HANDOFFS = 400
+# Experimental, validation-selected policy for gameplay alerts only.
+GAMEPLAY_ALERT_THRESHOLD = 0.35
+GAMEPLAY_ALERT_CONSECUTIVE_WINDOWS = 5
+# Separate experimental scorer; disabling it never disables cursor monitoring.
+GAMEPLAY_SHADOW_ENABLED = os.environ.get("GAMEPLAY_SHADOW_ENABLED", "1") == "1"
 
 # --- Dataset Splits & Fallback Simulation ---
 TRAIN_SPLIT_RATIO = 0.70
