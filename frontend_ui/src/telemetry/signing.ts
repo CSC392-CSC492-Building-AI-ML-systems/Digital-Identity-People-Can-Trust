@@ -8,6 +8,7 @@
 import { hmac } from '@noble/hashes/hmac.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
+import { canonicalGameplayPayload } from './gameplay-client.ts';
 
 // Pure-JS HMAC rather than Web Crypto. crypto.subtle only exists on secure
 // origins (HTTPS or localhost), so it's undefined when the app is opened at
@@ -28,4 +29,9 @@ export function importHmacKey(secret: string): Uint8Array {
 // Sign a point; return a 64-character lowercase hex
 export function signPoint(key: Uint8Array, x: number, y: number, ts: number): string {
   return bytesToHex(hmac(sha256, key, encoder.encode(canonicalPayload(x, y, ts))));
+}
+
+/** Domain-separated signing for a derived gameplay feature sample. */
+export function signGameplayPayload(key: Uint8Array, userId: string, payload: string): string {
+  return bytesToHex(hmac(sha256, key, encoder.encode(canonicalGameplayPayload(userId, payload))));
 }

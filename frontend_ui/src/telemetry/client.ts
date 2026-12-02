@@ -10,7 +10,7 @@
 import type { Point } from './sampler';
 import { importHmacKey, signPoint } from './signing';
 
-export type TelemetrySession = { userId: string; hmacSecret: string };
+export type TelemetrySession = { userId: string; hmacSecret: string; gameplayShadow?: boolean };
 
 export const MAX_QUEUE = 50;
 export const MAX_NETWORK_FAILURES = 3;
@@ -37,7 +37,7 @@ export async function startTelemetrySession(
     if (response.status !== 200) throw new Error(`Session start failed (HTTP ${response.status}).`);
     const body = await response.json();
 
-    return { userId: body.user_id, hmacSecret: body.hmac_secret };
+    return { userId: body.user_id, hmacSecret: body.hmac_secret, gameplayShadow: body.gameplay_shadow === true };
 }
 
 // End a session with a beacon, which still goes out while the page unloads
