@@ -1,0 +1,56 @@
+{
+  "schema_version": 2,
+  "generator_version": "2.0.0",
+  "synthetic": true,
+  "source": "ghost-cursor-browser-recording",
+  "complete": true,
+  "options": {
+    "out": "output/mines-browser-100-392",
+    "seed": 392,
+    "sessions": 1,
+    "baseline": 0,
+    "rounds": 6,
+    "sampleMs": 20,
+    "limit": 100,
+    "start": "2026-01-01T00:00:00.000Z",
+    "ageEffects": "scenario",
+    "siteUrl": "http://127.0.0.1:5174",
+    "browser": "firefox",
+    "executable": "/usr/bin/firefox",
+    "workers": 4,
+    "headed": false,
+    "singleSessionCohort": true
+  },
+  "counts": {
+    "personas": 100,
+    "accounts_generated": 100,
+    "sessions": 100,
+    "samples": 354149,
+    "actions": 34314,
+    "no_handoff": 50,
+    "same_age_group": 25,
+    "cross_age_group": 25,
+    "selection_trials": 1641,
+    "misclick_trials": 187
+  },
+  "recording_scope": "Actual Mines game controls, board, and result dialog only. Header and other pages excluded.",
+  "clock": "t_ms is measured browser performance.now(). Visit calendar timestamps are simulated; recorded_at is the real capture date.",
+  "age_feature_policy": {
+    "exclude": [
+      "previous_session_gap_ms",
+      "visit_gap_hours",
+      "preferred_hour",
+      "started_at",
+      "recorded_at"
+    ],
+    "predictor": "Only the shared model kinematics exporter defines age-prediction inputs. Visit gaps use the same age-independent distribution."
+  },
+  "assumptions": [
+    "Personas and decision parameters are synthetic; motions, keystrokes, input values and DOM outcomes are browser recordings.",
+    "Grid preference is stable per account; it does not change at each round or at an operator handoff.",
+    "Ghost Cursor paths control real page.mouse input; bets are entered with page.keyboard, including focus, select-all, erase, typing, and delays.",
+    "Browser scheduling, crypto-random Mines outcomes and event timings are not exactly reproducible from a seed.",
+    "Synthetic behavior is not evidence of real age-prediction accuracy. Telemetry API mocks are isolated to the automation browser."
+  ],
+  "session_id_format": "persona_id (one session per persona)"
+}

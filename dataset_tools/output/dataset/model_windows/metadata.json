@@ -1,0 +1,35 @@
+{
+  "source_schema_version": 2,
+  "source": "synthetic Ghost Cursor Mines data; not measured human age evidence",
+  "sample_interval_ms": 150,
+  "window_size": 16,
+  "stride": 4,
+  "counts": {
+    "train": 3848,
+    "validation": 719,
+    "test": 981
+  },
+  "features": [
+    "velocity_px_ms",
+    "acceleration_px_ms2",
+    "jerk_px_ms3",
+    "angle_radians",
+    "log1p_capped_dt_ms"
+  ],
+  "excluded_session_fields": [
+    "previous_session_gap_ms",
+    "visit_gap_hours",
+    "preferred_hour",
+    "started_at",
+    "recorded_at"
+  ],
+  "normalization_canvas": [
+    1920.0,
+    1080.0
+  ],
+  "max_delta_t_ms": 5000.0,
+  "sampler": "latest dense point on fixed ticks; rounded stationary positions skipped",
+  "derivatives": "Continuous across pauses and operator changes, as in live inference.",
+  "transition_labels": "mixed_operator windows have null binary labels; exclude from binary training.",
+  "split_policy": "Preserve supplied splits; reject actors appearing in multiple splits."
+}

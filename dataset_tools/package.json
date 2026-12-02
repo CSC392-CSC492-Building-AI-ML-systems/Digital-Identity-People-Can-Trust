@@ -1,0 +1,17 @@
+{
+  "name": "safebet-mines-datasets",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "generate": "node record-browser.mjs",
+    "generate:simulation": "node generate.mjs",
+    "validate": "node validate.mjs",
+    "test": "node --test *.test.mjs"
+  },
+  "dependencies": {
+    "ghost-cursor": "1.4.2",
+    "puppeteer-core": "25.19.0"
+  }
+}

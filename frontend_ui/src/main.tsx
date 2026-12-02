@@ -8,6 +8,7 @@ import { Label } from './components/ui/label';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './components/ui/tooltip';
 import { AgeVerificationFailureScreen, AgeVerificationScreen, PhoneDocumentScanner } from './age-verification';
 import { MinesGameScreen } from './mines-game';
+import { MinesReplayScreen } from './mines-replay';
 import './styles.css';
 
 function OpeningScreen() {
@@ -99,6 +100,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/verify-age/failure" element={<AgeVerificationFailureScreen />} />
           <Route path="/verify-age/scan" element={<PhoneDocumentScanner />} />
           <Route path="/mines" element={<MinesGameScreen />} />
+          <Route path="/mines/replay" element={<MinesReplayScreen />} />
         </Routes>
       </TooltipProvider>
     </BrowserRouter>

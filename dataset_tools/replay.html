@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Safebet session replay</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-content: center; padding: 24px;
+    box-sizing: border-box; background: #221057; color: white; font: 18px/1.6 system-ui; text-align: center; }
+  a { color: #ff72cf; }
+  code { font-size: 15px; }
+</style>
+<h1>Session replay is in Safebet</h1>
+<p><a id="replay" href="http://localhost:5173/mines/replay">Open the original Mines screen with replay controls</a></p>
+<p>Start the frontend with <code>cd frontend_ui</code> and <code>npm run dev</code>.</p>
+<script>
+  document.getElementById('replay').href = `http://${location.hostname || 'localhost'}:5173/mines/replay`;
+</script>
+</html>
