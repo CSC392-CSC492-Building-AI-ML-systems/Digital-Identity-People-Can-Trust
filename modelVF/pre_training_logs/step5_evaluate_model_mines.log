@@ -1,0 +1,12 @@
+[2026-12-02T11:00:39.175179+00:00] STEP 5 SUMMARY: Checkpoint Evaluation (Mines)
+[2026-12-02T11:00:39.175179+00:00] Checkpoint: /Users/hashimehtesham/Downloads/Digital-Identity-People-Can-Trust/modelVF/network_model_mines.pt | Split: test | Threshold: 0.5
+[2026-12-02T11:00:39.175179+00:00] Windows dir: /Users/hashimehtesham/Downloads/Digital-Identity-People-Can-Trust/dataset_tools/output/dataset/model_windows
+[2026-12-02T11:00:39.175179+00:00]   minor_head: n=949 | P=0.572 R=0.747 F1=0.648 | FPR=0.846 FNR=0.253 | TP=427 FP=319 TN=58 FN=145
+[2026-12-02T11:00:39.175179+00:00]   handoff_head: n=949 | P=0.889 R=0.289 F1=0.436 | FPR=0.009 FNR=0.711 | TP=56 FP=7 TN=748 FN=138
+[2026-12-02T11:00:39.175179+00:00]   combined_flag: n=949 | P=0.636 R=0.773 F1=0.698 | FPR=0.828 FNR=0.227 | TP=478 FP=274 TN=57 FN=140
+[2026-12-02T11:00:39.175179+00:00] Scenario alert rates (flagged / total):
+[2026-12-02T11:00:39.175179+00:00]   normal_adult              :  274/ 331 ( 82.8%)
+[2026-12-02T11:00:39.175179+00:00]   child_starts              :  299/ 424 ( 70.5%)
+[2026-12-02T11:00:39.175179+00:00]   adult_to_minor_handoff    :  134/ 148 ( 90.5%)
+[2026-12-02T11:00:39.175179+00:00]   adult_to_adult_handoff    :   45/  46 ( 97.8%)
+[2026-12-02T11:00:39.175179+00:00] System-card style adult FPR (combined on non-risk windows): 0.828

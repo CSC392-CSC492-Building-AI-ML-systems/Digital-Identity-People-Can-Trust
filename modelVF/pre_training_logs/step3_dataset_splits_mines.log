@@ -1,0 +1,8 @@
+[2026-12-02T10:59:48.943999+00:00] STEP 3 SUMMARY (Mines): Dataset Splits & Standardization
+[2026-12-02T10:59:48.943999+00:00] Windows dir: /Users/hashimehtesham/Downloads/Digital-Identity-People-Can-Trust/dataset_tools/output/dataset/model_windows
+[2026-12-02T10:59:48.943999+00:00] Raw usable windows -> train: 3708, val: 691, test: 949
+[2026-12-02T10:59:48.943999+00:00] Paired samples -> train: 3708, val: 691, test: 949
+[2026-12-02T10:59:48.943999+00:00] Train scenario counts: {'child_starts': 1407, 'normal_adult': 1317, 'adult_to_adult_handoff': 649, 'adult_to_minor_handoff': 335}
+[2026-12-02T10:59:48.943999+00:00] Batch size: 64
+[2026-12-02T10:59:48.943999+00:00] Training channel mean: [0.562288, 0.00022, -2e-06, -0.635285, 5.295806]
+[2026-12-02T10:59:48.943999+00:00] Training channel std:  [0.515364, 0.003484, 3e-05, 2.082983, 0.689009]

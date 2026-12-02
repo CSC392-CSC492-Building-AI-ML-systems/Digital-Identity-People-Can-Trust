@@ -1,0 +1,32 @@
+[2026-12-02T10:59:48.749162+00:00] STEP 4 START: Pretraining Dual-Head 1D-CNN
+[2026-12-02T10:59:48.749162+00:00] Source: mines | Epochs: 25 | Batch size: 64 | LR: 0.001 | Seed: 0
+[2026-12-02T10:59:48.749162+00:00] Output checkpoint: /Users/hashimehtesham/Downloads/Digital-Identity-People-Can-Trust/modelVF/network_model_mines.pt
+[2026-12-02T10:59:48.955987+00:00] Mines BCE pos_weight minor=1.129 handoff=2.768
+[2026-12-02T10:59:50.375766+00:00] Epoch 01/25 | Train Loss: 1.6756 | Val Loss: 1.4279 -> Saved new best checkpoint to /Users/hashimehtesham/Downloads/Digital-Identity-People-Can-Trust/modelVF/network_model_mines.pt
+[2026-12-02T10:59:50.924340+00:00] Epoch 02/25 | Train Loss: 1.3237 | Val Loss: 1.3894 -> Saved new best checkpoint to /Users/hashimehtesham/Downloads/Digital-Identity-People-Can-Trust/modelVF/network_model_mines.pt
+[2026-12-02T10:59:51.457340+00:00] Epoch 03/25 | Train Loss: 1.1709 | Val Loss: 1.4524
+[2026-12-02T10:59:52.026924+00:00] Epoch 04/25 | Train Loss: 1.0746 | Val Loss: 1.4928
+[2026-12-02T10:59:52.561985+00:00] Epoch 05/25 | Train Loss: 1.0145 | Val Loss: 1.5673
+[2026-12-02T10:59:53.087251+00:00] Epoch 06/25 | Train Loss: 1.0011 | Val Loss: 1.6841
+[2026-12-02T10:59:53.612999+00:00] Epoch 07/25 | Train Loss: 0.9752 | Val Loss: 1.5072
+[2026-12-02T10:59:54.134487+00:00] Epoch 08/25 | Train Loss: 0.9525 | Val Loss: 1.8479
+[2026-12-02T10:59:54.659534+00:00] Epoch 09/25 | Train Loss: 0.9225 | Val Loss: 2.0034
+[2026-12-02T10:59:55.186038+00:00] Epoch 10/25 | Train Loss: 0.9079 | Val Loss: 1.9767
+[2026-12-02T10:59:55.718017+00:00] Epoch 11/25 | Train Loss: 0.8920 | Val Loss: 1.9385
+[2026-12-02T10:59:56.284867+00:00] Epoch 12/25 | Train Loss: 0.8823 | Val Loss: 2.0683
+[2026-12-02T10:59:56.820593+00:00] Epoch 13/25 | Train Loss: 0.8728 | Val Loss: 1.9663
+[2026-12-02T10:59:57.340182+00:00] Epoch 14/25 | Train Loss: 0.8649 | Val Loss: 2.1841
+[2026-12-02T10:59:57.871902+00:00] Epoch 15/25 | Train Loss: 0.8690 | Val Loss: 1.9763
+[2026-12-02T10:59:58.497064+00:00] Epoch 16/25 | Train Loss: 0.8510 | Val Loss: 2.2220
+[2026-12-02T10:59:59.219138+00:00] Epoch 17/25 | Train Loss: 0.8448 | Val Loss: 2.1889
+[2026-12-02T10:59:59.792097+00:00] Epoch 18/25 | Train Loss: 0.8222 | Val Loss: 2.3202
+[2026-12-02T11:00:00.349885+00:00] Epoch 19/25 | Train Loss: 0.8410 | Val Loss: 2.1724
+[2026-12-02T11:00:00.878774+00:00] Epoch 20/25 | Train Loss: 0.8221 | Val Loss: 2.0328
+[2026-12-02T11:00:01.416265+00:00] Epoch 21/25 | Train Loss: 0.8108 | Val Loss: 1.9906
+[2026-12-02T11:00:01.965315+00:00] Epoch 22/25 | Train Loss: 0.8299 | Val Loss: 2.0261
+[2026-12-02T11:00:02.523161+00:00] Epoch 23/25 | Train Loss: 0.7980 | Val Loss: 2.5222
+[2026-12-02T11:00:03.168255+00:00] Epoch 24/25 | Train Loss: 0.7966 | Val Loss: 2.4049
+[2026-12-02T11:00:03.839527+00:00] Epoch 25/25 | Train Loss: 0.8056 | Val Loss: 2.4962
+[2026-12-02T11:00:03.839706+00:00] STEP 4 COMPLETE: Pretraining Finished
+[2026-12-02T11:00:03.839706+00:00] Best validation loss: 1.3894 at epoch 2
+[2026-12-02T11:00:03.839706+00:00] Checkpoint location: /Users/hashimehtesham/Downloads/Digital-Identity-People-Can-Trust/modelVF/network_model_mines.pt

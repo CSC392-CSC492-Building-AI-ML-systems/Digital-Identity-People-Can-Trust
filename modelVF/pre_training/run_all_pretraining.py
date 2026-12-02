@@ -22,11 +22,11 @@ for _p in (_MODEL_VF_DIR, _PRE_TRAIN_DIR):
 
 import configs as cfg
 from preprocess_tacd import load_tacd_sessions
-from dataset import make_loaders, get_session_splits
-from augment_minors import build_training_pairs
+from dataset import make_loaders
+from mines_dataset import make_mines_loaders
 from model import KinematicDualModel
 from train import run_epoch
-from evaluate import _write_eval_log
+from evaluate import evaluate_mines_checkpoint, evaluate_tacd_checkpoint
 
 
 def _write_pipeline_log(log_path, lines):
@@ -63,77 +63,27 @@ def _append_train_summary(log_path, lines):
         print(line, flush=True)
 
 
-def _evaluate_trained_checkpoint(checkpoint_path, tacd_dir, seed, split_name, threshold):
-    """Evaluate the newly trained checkpoint and write the evaluation log file.
-
-    :param checkpoint_path: Saved model checkpoint path.
-    :type checkpoint_path: Path
-    :param tacd_dir: Directory containing TACD data.
-    :type tacd_dir: Path
-    :param seed: Random seed used for data splits.
-    :type seed: int
-    :param split_name: Split to evaluate (``'validation'`` or ``'test'``).
-    :type split_name: str
-    :param threshold: Classification probability threshold.
-    :type threshold: float
-    """
-    ckpt = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
-    model = KinematicDualModel()
-    model.load_state_dict(ckpt["model_state"])
-    model.eval()
-
-    mean = ckpt["mean"]
-    std = ckpt["std"]
-    split_idx = 1 if split_name == "validation" else 2
-    sessions = get_session_splits(tacd_dir=tacd_dir, seed=seed)[split_idx]
-    examples = build_training_pairs(sessions, seed=seed + split_idx, write_log=False)
-
-    stats = {
-        "normal_adult": [0, 0],
-        "senior_adult": [0, 0],
-        "child_starts": [0, 0],
-        "adult_to_minor_handoff": [0, 0],
-        "adult_to_adult_handoff": [0, 0],
-    }
-
-    with torch.no_grad():
-        for base_w, curr_w, _, _, meta in examples:
-            b_t = (torch.tensor(base_w, dtype=torch.float32) - mean) / std
-            c_t = (torch.tensor(curr_w, dtype=torch.float32) - mean) / std
-            logit_m, logit_h = model(b_t.unsqueeze(0), c_t.unsqueeze(0))
-            prob_m = torch.sigmoid(logit_m).item()
-            prob_h = torch.sigmoid(logit_h).item()
-            flagged = (prob_m >= threshold) or (prob_h >= threshold)
-
-            scen = meta["scenario"]
-            stats[scen][0] += 1
-            stats[scen][1] += int(flagged)
-
-            if scen == "normal_adult" and meta["is_senior"]:
-                stats["senior_adult"][0] += 1
-                stats["senior_adult"][1] += int(flagged)
-
-    summary_lines = [
-        "STEP 5 SUMMARY: Checkpoint Evaluation",
-        f"Checkpoint: {checkpoint_path} | Split: {split_name} | Threshold: {threshold}",
-    ]
-    for key, (total, alerts) in stats.items():
-        pct = (alerts / total * 100.0) if total else 0.0
-        summary_lines.append(f"  {key:26s}: {alerts:4d}/{total:4d} ({pct:5.1f}%)")
-
-    _write_eval_log(summary_lines)
-
-
 def main():
     """Execute all pretraining steps sequentially and write all summary logs."""
     parser = argparse.ArgumentParser(description="Run full pretraining pipeline for modelVF")
+    parser.add_argument(
+        "--source",
+        choices=["tacd", "mines"],
+        default="tacd",
+        help="Training/eval data source (default: tacd).",
+    )
     parser.add_argument("--tacd-dir", type=Path, default=cfg.DEFAULT_TACD_DIR)
+    parser.add_argument(
+        "--mines-windows-dir",
+        type=Path,
+        default=cfg.DEFAULT_MINES_WINDOWS_DIR,
+    )
     parser.add_argument("--epochs", type=int, default=cfg.DEFAULT_EPOCHS)
     parser.add_argument("--batch-size", type=int, default=cfg.DEFAULT_BATCH_SIZE)
     parser.add_argument("--learning-rate", type=float, default=cfg.DEFAULT_LEARNING_RATE)
     parser.add_argument("--weight-decay", type=float, default=cfg.DEFAULT_WEIGHT_DECAY)
     parser.add_argument("--seed", type=int, default=cfg.DEFAULT_SEED)
-    parser.add_argument("--output", type=Path, default=cfg.DEFAULT_CHECKPOINT_PATH)
+    parser.add_argument("--output", type=Path, default=None)
     parser.add_argument(
         "--eval-split",
         choices=["validation", "test"],
@@ -142,45 +92,74 @@ def main():
     parser.add_argument("--threshold", type=float, default=cfg.DEFAULT_EVAL_THRESHOLD)
     args = parser.parse_args()
 
+    if args.output is None:
+        args.output = (
+            cfg.MINES_CHECKPOINT_PATH if args.source == "mines" else cfg.DEFAULT_CHECKPOINT_PATH
+        )
+
+    train_log = cfg.MINES_TRAIN_LOG_PATH if args.source == "mines" else cfg.TRAIN_LOG_PATH
+
     _write_pipeline_log(
         cfg.PIPELINE_LOG_PATH,
         [
             "FULL PRETRAINING PIPELINE STARTED",
+            f"Source: {args.source}",
             f"TACD directory: {args.tacd_dir}",
+            f"Mines windows: {args.mines_windows_dir}",
             f"Checkpoint output: {args.output}",
             f"Logs directory: {cfg.PRETRAINING_LOGS_DIR}",
         ],
     )
 
-    # Stage 1: Parse TACD sessions and write step1 log
-    try:
-        load_tacd_sessions(tacd_dir=args.tacd_dir, write_log=True)
-    except FileNotFoundError as exc:
-        _write_pipeline_log(cfg.PIPELINE_LOG_PATH, [f"Stage 1 warning: {exc}"])
-
-    # Stage 2 & 3: Augment minor/handoff windows, split by user, and write step2 & step3 logs
     torch.manual_seed(args.seed)
-    train_loader, val_loader, _, mean, std = make_loaders(
-        tacd_dir=args.tacd_dir,
-        batch_size=args.batch_size,
-        seed=args.seed,
-        write_log=True,
-    )
+
+    if args.source == "mines":
+        train_loader, val_loader, _, mean, std, pair_lists = make_mines_loaders(
+            windows_dir=args.mines_windows_dir,
+            batch_size=args.batch_size,
+            write_log=True,
+        )
+        training_tag = "mines_central_pretrain"
+        y_m = torch.tensor([ex[2] for ex in pair_lists["train"]], dtype=torch.float32)
+        y_h = torch.tensor([ex[3] for ex in pair_lists["train"]], dtype=torch.float32)
+        pos_m = float(y_m.sum().clamp(min=1.0))
+        neg_m = float((1.0 - y_m).sum().clamp(min=1.0))
+        pos_h = float(y_h.sum().clamp(min=1.0))
+        neg_h = float((1.0 - y_h).sum().clamp(min=1.0))
+        loss_fn_minor = nn.BCEWithLogitsLoss(pos_weight=torch.tensor([neg_m / pos_m]))
+        loss_fn_handoff = nn.BCEWithLogitsLoss(pos_weight=torch.tensor([neg_h / pos_h]))
+    else:
+        # Stage 1: Parse TACD sessions and write step1 log
+        try:
+            load_tacd_sessions(tacd_dir=args.tacd_dir, write_log=True)
+        except FileNotFoundError as exc:
+            _write_pipeline_log(cfg.PIPELINE_LOG_PATH, [f"Stage 1 warning: {exc}"])
+
+        # Stage 2 & 3: Augment minor/handoff windows, split by user, and write step2 & step3 logs
+        train_loader, val_loader, _, mean, std = make_loaders(
+            tacd_dir=args.tacd_dir,
+            batch_size=args.batch_size,
+            seed=args.seed,
+            write_log=True,
+        )
+        training_tag = "central_pretrain"
+        loss_fn_minor = nn.BCEWithLogitsLoss()
+        loss_fn_handoff = nn.BCEWithLogitsLoss()
 
     # Stage 4: Train Dual-Head 1D-CNN with AdamW + CosineAnnealingLR and write step4 log
-    if cfg.TRAIN_LOG_PATH.exists():
-        cfg.TRAIN_LOG_PATH.unlink()
+    if train_log.exists():
+        train_log.unlink()
 
     _append_train_summary(
-        cfg.TRAIN_LOG_PATH,
+        train_log,
         [
             "STEP 4 START: Training Dual-Head 1D-CNN",
-            f"Epochs: {args.epochs} | Batch size: {args.batch_size} | LR: {args.learning_rate} | Weight decay: {args.weight_decay} | Seed: {args.seed}",
+            f"Source: {args.source} | Epochs: {args.epochs} | Batch size: {args.batch_size} | "
+            f"LR: {args.learning_rate} | Weight decay: {args.weight_decay} | Seed: {args.seed}",
         ],
     )
 
     model = KinematicDualModel()
-    loss_fn = nn.BCEWithLogitsLoss()
     optimizer = torch.optim.AdamW(
         model.parameters(), lr=args.learning_rate, weight_decay=args.weight_decay
     )
@@ -189,8 +168,8 @@ def main():
     best_epoch = 0
 
     for epoch in range(args.epochs):
-        train_loss = run_epoch(model, train_loader, loss_fn, optimizer)
-        val_loss = run_epoch(model, val_loader, loss_fn, optimizer=None)
+        train_loss = run_epoch(model, train_loader, loss_fn_minor, loss_fn_handoff, optimizer)
+        val_loss = run_epoch(model, val_loader, loss_fn_minor, loss_fn_handoff, optimizer=None)
         scheduler.step()
         saved_note = ""
 
@@ -208,21 +187,22 @@ def main():
                     "validation_loss": val_loss,
                     "seed": args.seed,
                     "fl_round": 0,
-                    "training": "central_pretrain",
+                    "training": training_tag,
+                    "data_source": args.source,
                 },
                 args.output,
             )
             saved_note = f" -> Saved best checkpoint to {args.output}"
 
         _append_train_summary(
-            cfg.TRAIN_LOG_PATH,
+            train_log,
             [
                 f"Epoch {epoch + 1:02d}/{args.epochs:02d} | Train Loss: {train_loss:.4f} | Val Loss: {val_loss:.4f}{saved_note}"
             ],
         )
 
     _append_train_summary(
-        cfg.TRAIN_LOG_PATH,
+        train_log,
         [
             "STEP 4 COMPLETE: Training Finished",
             f"Best validation loss: {best_val_loss:.4f} at epoch {best_epoch}",
@@ -231,18 +211,27 @@ def main():
     )
 
     # Stage 5: Evaluate saved checkpoint and write step5 log
-    _evaluate_trained_checkpoint(
-        checkpoint_path=args.output,
-        tacd_dir=args.tacd_dir,
-        seed=args.seed,
-        split_name=args.eval_split,
-        threshold=args.threshold,
-    )
+    if args.source == "mines":
+        evaluate_mines_checkpoint(
+            checkpoint_path=args.output,
+            windows_dir=args.mines_windows_dir,
+            split_name=args.eval_split,
+            threshold=args.threshold,
+        )
+    else:
+        evaluate_tacd_checkpoint(
+            checkpoint_path=args.output,
+            tacd_dir=args.tacd_dir,
+            seed=args.seed,
+            split_name=args.eval_split,
+            threshold=args.threshold,
+        )
 
     _write_pipeline_log(
         cfg.PIPELINE_LOG_PATH,
         [
             "FULL PRETRAINING PIPELINE COMPLETED SUCCESSFULLY",
+            f"Source: {args.source}",
             f"Best validation loss: {best_val_loss:.4f} (epoch {best_epoch})",
             f"Checkpoint ready at: {args.output}",
         ],

@@ -28,7 +28,17 @@ TACD_CSV_EXTENSION = ".csv"
 TACD_XML_EXTENSION = ".xml"
 
 DEFAULT_CHECKPOINT_PATH = MODEL_VF_DIR / "network_model.pt"
+MINES_CHECKPOINT_PATH = MODEL_VF_DIR / "network_model_mines.pt"
 MODEL_TYPE_NAME = "dual_1d_cnn"
+
+# Ghost-cursor Mines windows exported by dataset_tools/export_features.py
+MINES_WINDOWS_DIRNAME = "dataset_tools/output/dataset/model_windows"
+DEFAULT_MINES_WINDOWS_DIR = PROJECT_ROOT_DIR / MINES_WINDOWS_DIRNAME
+MINES_SPLIT_FILES = {
+    "train": "train.jsonl.gz",
+    "validation": "validation.jsonl.gz",
+    "test": "test.jsonl.gz",
+}
 
 # --- Pretraining Log File Paths ---
 PREPROCESS_LOG_FILENAME = "step1_preprocess_tacd.log"
@@ -37,6 +47,9 @@ DATASET_LOG_FILENAME = "step3_dataset_splits.log"
 TRAIN_LOG_FILENAME = "step4_train_model.log"
 EVALUATE_LOG_FILENAME = "step5_evaluate_model.log"
 PIPELINE_LOG_FILENAME = "step0_pipeline_runner.log"
+MINES_DATASET_LOG_FILENAME = "step3_dataset_splits_mines.log"
+MINES_TRAIN_LOG_FILENAME = "step4_train_model_mines.log"
+MINES_EVALUATE_LOG_FILENAME = "step5_evaluate_model_mines.log"
 
 PREPROCESS_LOG_PATH = PRETRAINING_LOGS_DIR / PREPROCESS_LOG_FILENAME
 AUGMENT_LOG_PATH = PRETRAINING_LOGS_DIR / AUGMENT_LOG_FILENAME
@@ -44,6 +57,9 @@ DATASET_LOG_PATH = PRETRAINING_LOGS_DIR / DATASET_LOG_FILENAME
 TRAIN_LOG_PATH = PRETRAINING_LOGS_DIR / TRAIN_LOG_FILENAME
 EVALUATE_LOG_PATH = PRETRAINING_LOGS_DIR / EVALUATE_LOG_FILENAME
 PIPELINE_LOG_PATH = PRETRAINING_LOGS_DIR / PIPELINE_LOG_FILENAME
+MINES_DATASET_LOG_PATH = PRETRAINING_LOGS_DIR / MINES_DATASET_LOG_FILENAME
+MINES_TRAIN_LOG_PATH = PRETRAINING_LOGS_DIR / MINES_TRAIN_LOG_FILENAME
+MINES_EVALUATE_LOG_PATH = PRETRAINING_LOGS_DIR / MINES_EVALUATE_LOG_FILENAME
 
 # --- Default Viewport & Coordinate Normalization ---
 DEFAULT_VIEWPORT_WIDTH = 1366
