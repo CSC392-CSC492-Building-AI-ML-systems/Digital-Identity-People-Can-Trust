@@ -12,7 +12,8 @@ export type ReplayOperator = { event: string; t_ms: number; actor_persona_id?: s
   under_19?: boolean; operator_changed?: boolean };
 export type ReplaySession = { session_id: string; account_persona_id: string; visit_index: number;
   baseline: boolean; duration_ms: number; viewport: { width: number; height: number };
-  layout: Record<string, Box>; source?: string; cursor_coordinate_space?: string };
+  layout: Record<string, Box>; source?: string; cursor_coordinate_space?: string;
+  boundary_operator_changed?: boolean; handoff_mode?: string; rounds?: number };
 export type ReplayData = { session: ReplaySession; samples: ReplaySample[]; actions: ReplayAction[]; labels: ReplayOperator[] };
 
 export function parseJsonl<T>(text: string): T[] {

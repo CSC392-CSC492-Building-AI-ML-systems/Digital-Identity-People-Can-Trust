@@ -1,6 +1,7 @@
 import { performance } from 'node:perf_hooks';
 import { createRng } from './personas.mjs';
 import { motionRoute } from './simulate.mjs';
+import { createBehaviorPolicy } from './behavior-policy.mjs';
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
@@ -115,9 +116,17 @@ export function normalizeActions(recorded) {
 }
 
 export async function recordSession(browser, { account, replacement, sessionId, seed, visitIndex,
-  baseline, rounds, sampleMs, siteUrl, startMs, previousStartMs, timingAnomaly }) {
+  baseline, rounds, sampleMs, siteUrl, startMs, previousStartMs, timingAnomaly,
+  startingActor = account, handoffMode = replacement ? 'mid_round' : 'none',
+  handoffRound = null, handoffAfterSelections = null, previousActorId = null, shouldStop = () => false }) {
+  const checkStop = () => { if (shouldStop()) throw new Error('Capture interrupted; current session will be re-recorded on resume'); };
   const rng = createRng(seed);
-  let actor = account, currentPoint = { x: 600, y: 500 }, changed = false;
+  let actor = startingActor, currentPoint = { x: 600, y: 500 }, changed = false;
+  const policies = new Map();
+  const policy = () => {
+    if (!policies.has(actor.persona_id)) policies.set(actor.persona_id, createBehaviorPolicy(actor, `${seed}:${actor.persona_id}:behavior`));
+    return policies.get(actor.persona_id);
+  };
   const labels = [], viewport = { width: 1440, height: 1100 };
   const page = await browser.newPage();
   await page.setViewport(viewport);
@@ -140,7 +149,11 @@ export async function recordSession(browser, { account, replacement, sessionId, 
     await page.waitForSelector('[data-mines-game]');
     // Persona-specific fixed preference, chosen once rather than every round.
     const grid = account.preferred_grid_size ?? [25, 36, 49, 64][Number(account.persona_id.split('_')[1]) % 4];
-    const waitTime = (factor = 1) => wait(clamp(actor.think_ms * factor * Math.exp(rng.normal(0, .15)), 100, 4000));
+    const waitTime = async (factor = 1, phase = 'decision') => {
+      const pause = phase === 'between_rounds' ? policy().betweenRoundPause() : policy().decisionPause();
+      await wait(pause.duration_ms * factor);
+      checkStop();
+    };
     async function box(selector) {
       return page.$eval(selector, (element) => {
         const r = element.getBoundingClientRect();
@@ -150,10 +163,11 @@ export async function recordSession(browser, { account, replacement, sessionId, 
     async function move(destination) {
       const route = motionRoute(currentPoint, destination, actor.path_spread_px, rng);
       const total = route.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - route[i].x, p.y - route[i].y), 0);
-      const duration = Math.max(180, total / actor.mouse_speed_px_s * 1000);
+      const duration = Math.max(180, total / (actor.mouse_speed_px_s * policy().speedMultiplier) * 1000);
       const began = performance.now();
       let last = -1;
       while (last < route.length - 1) {
+        checkStop();
         const u = clamp((performance.now() - began) / duration, 0, 1);
         const eased = 10 * u ** 3 - 15 * u ** 4 + 6 * u ** 5;
         const index = Math.min(route.length - 1, Math.floor(eased * (route.length - 1)));
@@ -178,28 +192,32 @@ export async function recordSession(browser, { account, replacement, sessionId, 
     await page.mouse.move(currentPoint.x + 1, currentPoint.y); currentPoint.x += 1;
     const now = () => page.evaluate(() => window.__minesRecorder.now());
     const actorStart = async () => labels.push({ event: 'operator_start', t_ms: changed ? await now() : 0,
-      actor_persona_id: actor.persona_id, under_19: actor.age < 19, operator_changed: changed });
+      actor_persona_id: actor.persona_id, under_19: actor.age < 19, operator_changed: actor.persona_id !== account.persona_id });
     await actorStart();
-    const switchRound = rng.int(1, Math.max(1, rounds - 2)), switchSelection = rng.int(0, 2);
+    const switchRound = handoffRound ?? (rounds === 1 ? 0 : rng.int(1, Math.max(1, rounds - 2)));
+    const switchSelection = handoffAfterSelections ?? (rounds === 1 ? 0 : rng.int(0, 2));
+    const switchActor = async () => { actor = replacement; changed = true; await actorStart(); };
     let selections = 0, misclicks = 0;
     const state = () => page.$eval('[data-mines-game]', (game) => ({ status: game.dataset.roundStatus,
       balance: Number(game.dataset.balance), diamonds: Number(game.dataset.diamondsFound) }));
     for (let round = 0; round < rounds; round += 1) {
+      checkStop();
       await page.evaluate((round) => { window.__minesRecorder.round = round; }, round);
+      if (replacement && !changed && handoffMode === 'between_rounds' && round === switchRound) await switchActor();
       if (await page.$('[data-mines-dialog]')) await click('[data-mines-action="view-board"]');
       if ((await state()).balance < .01) await click('[data-mines-action="reset-balance"]');
       const balance = (await state()).balance;
-      const bet = Math.max(.01, Math.min(balance, Math.round(balance * actor.bet_fraction * Math.exp(rng.normal(0, actor.bet_variability)) * 100) / 100));
+      const bet = Math.max(.01, Math.min(balance, Math.round(balance * actor.bet_fraction * policy().betMultiplier * Math.exp(rng.normal(0, actor.bet_variability)) * 100) / 100));
       await waitTime(); await click('#bet-amount');
       await page.keyboard.down('Control'); await page.keyboard.press('A'); await page.keyboard.up('Control');
       await page.keyboard.press('Backspace');
-      await page.keyboard.type(bet.toFixed(2), { delay: Math.round(clamp(actor.think_ms / 7, 40, 180)) });
+      await page.keyboard.type(bet.toFixed(2), { delay: policy().typingDelayMs() });
       await waitTime(.5);
       await click('[data-mines-action="place-bet"]');
       let trials = 0;
       while ((await state()).status === 'playing') {
-        if (replacement && !changed && round >= switchRound && (round > switchRound || trials >= switchSelection)) {
-          await waitTime(2); actor = replacement; changed = true; await actorStart();
+        if (replacement && !changed && handoffMode === 'mid_round' && round >= switchRound && (round > switchRound || trials >= switchSelection)) {
+          await switchActor();
         }
         await waitTime();
         const current = await state();
@@ -220,27 +238,35 @@ export async function recordSession(browser, { account, replacement, sessionId, 
         await click(selector);
         labels.push({ event: 'selection_trial', t_ms: await now(), intended_target: `tile_${intended}`, misclick: false });
       }
-      await waitTime();
+      await waitTime(1, 'between_rounds');
     }
     if (errors.length) throw new Error(`Website error: ${errors.join('; ')}`);
     await wait(300);
     const recorded = await page.evaluate(() => window.__minesRecorder.finish());
     const actions = normalizeActions(recorded.actions);
-    const kind = !changed ? 'none' : (actor.age < 19) === (account.age < 19) ? 'same_age_group' : 'cross_age_group';
+    const incoming = startingActor.persona_id !== account.persona_id ? startingActor : changed ? replacement : null;
+    const kind = !incoming ? 'none' : (incoming.age < 19) === (account.age < 19) ? 'same_age_group' : 'cross_age_group';
+    const handoffTime = startingActor.persona_id !== account.persona_id ? 0
+      : labels.find((row) => row.event === 'operator_start' && row.operator_changed)?.t_ms ?? null;
     return {
       samples: recorded.samples, actions, labels,
       metadata: { session_id: sessionId, account_persona_id: account.persona_id, split: account.split,
         synthetic: true, source: 'ghost-cursor-browser-recording', seed, visit_index: visitIndex, baseline,
         started_at: new Date(startMs).toISOString(), start_ms: startMs,
         recorded_at: new Date().toISOString(), calendar_is_simulated: true,
+        starting_actor_persona_id: startingActor.persona_id, ending_actor_persona_id: actor.persona_id,
+        previous_actor_persona_id: previousActorId,
+        boundary_operator_changed: previousActorId !== null && previousActorId !== startingActor.persona_id,
+        handoff_mode: handoffMode, planned_rounds: rounds,
         previous_session_gap_ms: previousStartMs === null ? null : startMs - previousStartMs,
         viewport, layout: { game: gameBox, board: boardBox, bet: betBox, play: playBox, cashout: playBox },
         cursor_coordinate_space: 'recorded_viewport', preferred_grid_size: grid,
         duration_ms: recorded.duration_ms, rounds, sample_interval_ms: sampleMs, sample_count: recorded.samples.length,
         click_count: actions.filter((row) => row.event === 'click').length, selection_trial_count: selections, misclick_trial_count: misclicks },
       truth: { session_id: sessionId, account_persona_id: account.persona_id, account_under_19: account.age < 19,
-        replacement_persona_id: changed ? replacement.persona_id : null, handoff: changed,
-        handoff_ms: labels.find((row) => row.event === 'operator_start' && row.operator_changed)?.t_ms ?? null,
+        replacement_persona_id: incoming?.persona_id ?? null, handoff: incoming !== null,
+        handoff_ms: handoffTime, handoff_mode: handoffMode,
+        boundary_operator_changed: previousActorId !== null && previousActorId !== startingActor.persona_id,
         handoff_kind: kind, timing_anomaly: timingAnomaly },
     };
   } finally { await page.close(); }

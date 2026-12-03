@@ -14,6 +14,7 @@ const roundMoney = (value) => Math.round(value * 100) / 100;
 const source = 'ghost-cursor-mines-simulator';
 const browserSource = 'ghost-cursor-browser-recording';
 const forbidden = new Set(['actor_persona_id', 'account_persona_id', 'replacement_persona_id',
+  'starting_actor_persona_id', 'previous_actor_persona_id', 'boundary_operator_changed', 'handoff_mode',
   'age', 'age_group', 'under_19', 'account_under_19', 'is_minor', 'operator_changed',
   'handoff', 'handoff_ms', 'handoff_kind', 'misclick', 'intended_target', 'bombs', 'split', 'baseline']);
 
@@ -106,15 +107,26 @@ function validateRounds(actions, labels, metadata, context) {
   }
 }
 
-export async function validateDataset(directory) {
+export async function validateDataset(directory, { allowIncomplete = false } = {}) {
   const dir = resolve(directory);
   const manifest = JSON.parse(await readFile(join(dir, 'manifest.json'), 'utf8'));
   const personas = JSON.parse(await readFile(join(dir, 'personas.json'), 'utf8'));
-  const sessions = await readJsonl(join(dir, 'sessions.jsonl'));
-  const truth = await readJsonl(join(dir, 'session_labels.jsonl'));
+  const longitudinal = manifest.schema_version === 3;
+  const partial = allowIncomplete && manifest.complete === false;
+  const readIndex = async (filename) => {
+    try { return await readJsonl(join(dir, filename)); }
+    catch (error) { if (partial && manifest.counts?.sessions === 0 && error.code === 'ENOENT') return []; throw error; }
+  };
+  const allSessions = await readIndex('sessions.jsonl');
+  const allTruth = await readIndex('session_labels.jsonl');
+  // Manifest writes are atomic. New completed sessions may have been appended
+  // after this snapshot was read, so partial audits use its committed prefix.
+  const sessions = partial ? allSessions.slice(0, manifest.counts.sessions) : allSessions;
+  const committedIds = new Set(sessions.map((row) => row.session_id));
+  const truth = partial ? allTruth.filter((row) => committedIds.has(row.session_id)) : allTruth;
   const browser = manifest.source === browserSource;
   check(manifest.synthetic === true && [source, browserSource].includes(manifest.source), 'Dataset must identify its synthetic source.');
-  check(!browser || manifest.complete === true, 'Browser recording run is not complete yet.');
+  check(!browser || manifest.complete === true || partial, 'Browser recording run is not complete yet; use --partial to audit completed sessions.');
   check(Array.isArray(personas) && personas.length === 100, 'Expected exactly 100 personas.');
   const people = new Map(personas.map((persona) => [persona.persona_id, persona]));
   check(people.size === 100 && !people.has(undefined), 'Persona IDs must be unique.');
@@ -133,6 +145,7 @@ export async function validateDataset(directory) {
   check(truths.size === truth.length && truth.length === sessions.length, 'Duplicate or missing session truth.');
   const ids = new Set();
   const accounts = new Map();
+  const endingActorBySession = new Map();
   const counts = { personas: 100, accounts_generated: 0, sessions: sessions.length, samples: 0, actions: 0,
     no_handoff: 0, same_age_group: 0, cross_age_group: 0, selection_trials: 0, misclick_trials: 0 };
   for (const metadata of sessions) {
@@ -147,6 +160,13 @@ export async function validateDataset(directory) {
     check(metadata.synthetic === true && metadata.source === manifest.source, `${context}: missing synthetic source`);
     check(metadata.split === account.split, `${context}: account split mismatch`);
     check(finite(metadata.duration_ms) && metadata.duration_ms > 0 && positiveInteger(metadata.rounds), `${context}: invalid duration/rounds`);
+    if (longitudinal) {
+      check(metadata.rounds <= 50 && positiveInteger(metadata.planned_rounds) &&
+        metadata.planned_rounds >= metadata.rounds && metadata.planned_rounds <= 50,
+      `${context}: planned/actual rounds must be within 1–50`);
+      check(['none', 'session_start', 'between_rounds', 'mid_round'].includes(metadata.handoff_mode), `${context}: invalid handoff mode`);
+      check(typeof metadata.boundary_operator_changed === 'boolean', `${context}: missing boundary label`);
+    }
     const { viewport, layout } = metadata;
     check(viewport && finite(viewport.width) && viewport.width > 0 && finite(viewport.height) && viewport.height > 0,
       `${context}: invalid viewport`);
@@ -177,25 +197,60 @@ export async function validateDataset(directory) {
         eventIds.set(action.event_id, action);
       }
       if ('x' in action || 'y' in action) check(inBox(action, layout.game), `${context}: action outside Mines scope`);
+      const visible = action.event === 'snapshot' && action.state?.visible_tiles;
+      if (visible) {
+        check(Array.isArray(visible) && new Set(visible.map((tile) => tile.tile)).size === visible.length &&
+          visible.every((tile) => Number.isInteger(tile.tile) && tile.tile >= 0 && tile.tile < action.state.grid_size && ['bomb', 'diamond'].includes(tile.outcome)),
+        `${context}: invalid visible tile snapshot`);
+        const bombCount = visible.filter((tile) => tile.outcome === 'bomb').length;
+        check(bombCount <= action.state.mines &&
+          (visible.length !== action.state.grid_size || bombCount === action.state.mines), `${context}: visible board bomb count mismatch`);
+      }
     });
     const operators = labels.filter((label) => label.event === 'operator_start');
     check(operators.length >= 1 && operators.length <= 2 && operators[0].t_ms === 0 &&
-      operators[0].actor_persona_id === account.persona_id && operators[0].operator_changed === false,
+      (longitudinal || (operators[0].actor_persona_id === account.persona_id && operators[0].operator_changed === false)),
     `${context}: invalid initial operator`);
     for (const operator of operators) {
       const actor = people.get(operator.actor_persona_id);
       check(actor && actor.split === metadata.split && operator.under_19 === (actor.age < 19), `${context}: actor label or split mismatch`);
+      if (longitudinal) check(operator.operator_changed === (actor.persona_id !== account.persona_id), `${context}: operator ownership label mismatch`);
     }
-    check(typeof actual.handoff === 'boolean' && actual.handoff === (operators.length === 2), `${context}: handoff count mismatch`);
+    endingActorBySession.set(id, operators.at(-1).actor_persona_id);
+    const sessionStartHandoff = longitudinal && metadata.handoff_mode === 'session_start';
+    check(typeof actual.handoff === 'boolean' && actual.handoff === (sessionStartHandoff || operators.length === 2), `${context}: handoff count mismatch`);
     check(!metadata.baseline || !actual.handoff, `${context}: baseline contains a handoff`);
+    if (longitudinal) {
+      check(metadata.starting_actor_persona_id === operators[0].actor_persona_id, `${context}: starting actor mismatch`);
+      if (metadata.handoff_mode === 'none') {
+        check(operators.length === 1 && operators[0].actor_persona_id === account.persona_id, `${context}: unchanged session is not account holder only`);
+      } else if (sessionStartHandoff) {
+        check(operators.length === 1 && operators[0].actor_persona_id !== account.persona_id, `${context}: session-start handoff must start with replacement only`);
+      } else {
+        check(operators.length === 2 && operators[0].actor_persona_id === account.persona_id, `${context}: within-session handoff must start with account holder`);
+      }
+      if (metadata.baseline) check(metadata.handoff_mode === 'none', `${context}: enrollment session contains a handoff`);
+    }
     if (actual.handoff) {
       const replacement = people.get(actual.replacement_persona_id);
       check(replacement && replacement.persona_id !== account.persona_id && replacement.split === account.split,
         `${context}: invalid replacement persona`);
-      check(operators[1].actor_persona_id === replacement.persona_id && operators[1].operator_changed === true &&
-        actual.handoff_ms === operators[1].t_ms && actual.handoff_ms > 0, `${context}: switch timing mismatch`);
+      const replacementLabel = sessionStartHandoff ? operators[0] : operators[1];
+      check(replacementLabel.actor_persona_id === replacement.persona_id && replacementLabel.operator_changed === true &&
+        actual.handoff_ms === replacementLabel.t_ms && (sessionStartHandoff ? actual.handoff_ms === 0 : actual.handoff_ms > 0), `${context}: switch timing mismatch`);
       check(actual.handoff_kind === (account.age_group === replacement.age_group ? 'same_age_group' : 'cross_age_group'),
         `${context}: handoff kind mismatch`);
+      if (longitudinal && !sessionStartHandoff) {
+        const starts = actions.filter((row) => row.event === 'round_started');
+        const ends = actions.filter((row) => row.event === 'round_ended');
+        if (metadata.handoff_mode === 'between_rounds') {
+          check(starts.some((start) => start.round > 0 && actual.handoff_ms <= start.t_ms &&
+            ends.some((end) => end.round === start.round - 1 && actual.handoff_ms >= end.t_ms)), `${context}: switch is not between rounds`);
+        } else {
+          check(starts.some((start) => actual.handoff_ms >= start.t_ms &&
+            ends.some((end) => end.round === start.round && actual.handoff_ms <= end.t_ms)), `${context}: switch is not inside a round`);
+        }
+      }
     } else {
       check(actual.handoff_ms === null && actual.replacement_persona_id === null && actual.handoff_kind === 'none', `${context}: unexpected handoff labels`);
     }
@@ -227,7 +282,7 @@ export async function validateDataset(directory) {
   }
   for (const [account, visits] of accounts) {
     visits.sort((left, right) => left.visit_index - right.visit_index);
-    check(visits.length === manifest.options.sessions, `${account}: visit count mismatch`);
+    check(partial ? visits.length <= manifest.options.sessions : visits.length === manifest.options.sessions, `${account}: visit count mismatch`);
     visits.forEach((visit, index) => {
       check(visit.visit_index === index + 1 && visit.baseline === (index < manifest.options.baseline), `${account}: baseline/visit sequence mismatch`);
       check(Date.parse(visit.started_at) === visit.start_ms, `${account}: invalid synthetic UTC time`);
@@ -235,18 +290,37 @@ export async function validateDataset(directory) {
       if (!previous) check(visit.previous_session_gap_ms === null, `${account}: first visit has prior gap`);
       else check(visit.start_ms > previous.start_ms + previous.duration_ms &&
         visit.previous_session_gap_ms === visit.start_ms - previous.start_ms, `${account}: invalid revisit gap`);
+      if (longitudinal) {
+        const lastActor = previous ? endingActorBySession.get(previous.session_id) : null;
+        check(visit.previous_actor_persona_id === lastActor, `${account}: previous operator does not match preceding session`);
+        const changedAtBoundary = lastActor !== null && lastActor !== visit.starting_actor_persona_id;
+        check(visit.boundary_operator_changed === changedAtBoundary, `${account}: boundary operator-change label mismatch`);
+        const visitTruth = truths.get(visit.session_id);
+        if (visitTruth.boundary_operator_changed !== undefined) check(visitTruth.boundary_operator_changed === changedAtBoundary, `${account}: truth boundary label mismatch`);
+      }
     });
   }
   counts.accounts_generated = accounts.size;
-  check(accounts.size === manifest.options.limit, 'Generated account count differs from requested limit.');
-  for (const [key, value] of Object.entries(counts)) check(manifest.counts[key] === value, `Manifest ${key} count mismatch.`);
-  return { valid: true, ...counts };
+  check(partial ? accounts.size <= manifest.options.limit : accounts.size === manifest.options.limit, 'Generated account count differs from requested limit.');
+  for (const [key, value] of Object.entries(counts)) {
+    if (!(partial && key === 'accounts_generated')) check(manifest.counts[key] === value, `Manifest ${key} count mismatch.`);
+  }
+  if (longitudinal && !partial && sessions.length >= 100) {
+    const lengths = sessions.map((session) => session.rounds);
+    check(new Set(lengths).size > 1, 'Longitudinal round counts must vary.');
+    const minimum = manifest.options.minRounds ?? 1, maximum = manifest.options.maxRounds ?? 50;
+    check(lengths.some((length) => length <= Math.max(2, minimum)) && lengths.some((length) => length >= Math.min(10, maximum)),
+      'Longitudinal cohort must include short and long sessions.');
+  }
+  return { valid: true, ...counts, ...(partial ? { partial: true } : {}) };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    check(process.argv.length === 3, 'Usage: node validate.mjs DATASET_DIRECTORY');
-    console.log(JSON.stringify(await validateDataset(process.argv[2]), null, 2));
+    const args = process.argv.slice(2), allowIncomplete = args.includes('--partial');
+    const paths = args.filter((arg) => arg !== '--partial');
+    check(paths.length === 1, 'Usage: node validate.mjs DATASET_DIRECTORY [--partial]');
+    console.log(JSON.stringify(await validateDataset(paths[0], { allowIncomplete }), null, 2));
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

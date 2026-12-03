@@ -1,5 +1,9 @@
 # Synthetic Mines datasets
 
+For the **100-persona, 15-session, variable-round** browser dataset, see
+[LONGITUDINAL.md](LONGITUDINAL.md). It covers within-session and cross-session
+handoffs, ordinary pauses, frozen-site capture, progress, resume, and training pairs.
+
 The default generator controls **the real React Mines website** using Ghost
 Cursor paths and Puppeteer mouse/keyboard input. Personas and decisions are
 synthetic; coordinates, event times, typed bet values, and visible game outcomes

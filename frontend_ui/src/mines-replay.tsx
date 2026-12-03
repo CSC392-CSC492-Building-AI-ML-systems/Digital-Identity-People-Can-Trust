@@ -65,8 +65,8 @@ function projectCursor(data: ReplayData, elapsed: number, root: HTMLElement, siz
     clicked: clicks.some((click) => elapsed >= click.t_ms && elapsed - click.t_ms < 180) };
 }
 
-async function fetchRows<T>(endpoint: string): Promise<T[]> {
-  const response = await fetch(`/__mines-dataset/${endpoint}`);
+async function fetchRows<T>(endpoint: string, dataset = 'dataset'): Promise<T[]> {
+  const response = await fetch(`/__mines-dataset/${endpoint}?dataset=${encodeURIComponent(dataset)}`);
   if (!response.ok) throw new Error('Could not load the local dataset. Choose a dataset folder below, or check dataset_tools/output/dataset and restart Vite.');
   return parseJsonl<T>(await response.text());
 }
@@ -124,6 +124,9 @@ export function MinesReplayScreen() {
   const requestId = useRef(0);
   const localFiles = useRef<File[]>([]);
   const [sessions, setSessions] = useState<ReplaySession[]>([]);
+  const [datasetName, setDatasetName] = useState('dataset');
+  const [datasets, setDatasets] = useState<{name: string; complete: boolean; sessions: number; planned_sessions: number}[]>([]);
+  const [personaFilter, setPersonaFilter] = useState('');
   const [data, setData] = useState<ReplayData | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -143,9 +146,9 @@ export function MinesReplayScreen() {
     try {
       const loaded = localFiles.current.length ? await readSessionFiles(localFiles.current, session)
         : await Promise.all([
-          fetchRows<ReplaySample>(`samples/${session.session_id}`),
-          fetchRows<ReplayAction>(`actions/${session.session_id}`),
-          fetchRows<ReplayOperator>(`labels/${session.session_id}`),
+        fetchRows<ReplaySample>(`samples/${session.session_id}`, datasetName),
+        fetchRows<ReplayAction>(`actions/${session.session_id}`, datasetName),
+        fetchRows<ReplayOperator>(`labels/${session.session_id}`, datasetName),
         ]).then(([samples, actions, labels]) => ({ session, samples, actions, labels }));
       if (id !== requestId.current) return;
       if (!loaded.samples.length || !loaded.actions.length) throw new Error('This session has no samples or actions.');
@@ -155,15 +158,22 @@ export function MinesReplayScreen() {
   }
 
   useEffect(() => {
+    void fetch('/__mines-dataset/datasets').then(async (response) => response.ok ? response.json() : [])
+      .then(setDatasets).catch(() => {});
+  }, []);
+
+  useEffect(() => {
     let active = true;
-    void fetchRows<ReplaySession>('sessions').then((available) => {
+    localFiles.current = []; setLoading(true); setPlaying(false);
+    void fetchRows<ReplaySession>('sessions', datasetName).then((available) => {
       if (!active) return;
       setSessions(available);
       const first = available.find((session) => session.visit_index === 6) ?? available[0];
-      if (first) void loadSession(first); else setLoading(false);
+      setPersonaFilter(first?.account_persona_id ?? '');
+      if (first) void loadSession(first); else { setData(null); setLoading(false); }
     }).catch((reason: Error) => { if (active) { setError(reason.message); setLoading(false); } });
     return () => { active = false; };
-  }, []);
+  }, [datasetName]);
 
   useEffect(() => {
     if (!playing || !data) return;
@@ -197,7 +207,7 @@ export function MinesReplayScreen() {
       if (!session) throw new Error('No sessions found in this dataset.');
       const loaded = await readSessionFiles(chosen, session);
       localFiles.current = chosen;
-      setSessions(available); setData(loaded); setElapsed(0);
+      setSessions(available); setPersonaFilter(session.account_persona_id); setData(loaded); setElapsed(0);
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not read files.'); }
     finally { setLoading(false); }
   }
@@ -205,15 +215,23 @@ export function MinesReplayScreen() {
   const toolbar = <section aria-label="Dataset replay controls" className="mb-6 rounded-3xl border border-white/15 bg-[#3b1d92] p-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><h2 className="text-xl font-semibold">Session replay</h2><p className="mt-1 text-sm text-white/70">{recorded ? 'Website recording · synthetic operator · original viewport and cursor coordinates' : 'Legacy simulation · cursor fitted to this layout'}</p></div>
+      {datasets.length > 1 && <label className="text-sm">Dataset<select aria-label="Dataset" className="ml-2 rounded-lg bg-[#221057] p-2" value={datasetName} onChange={(event) => { requestId.current += 1; setDatasetName(event.target.value); }}>
+        {datasets.map((d) => <option key={d.name} value={d.name}>{d.name} · {d.sessions}/{d.planned_sessions}{d.complete ? '' : ' recording'}</option>)}
+      </select></label>}
+      <label className="text-sm">Persona<select aria-label="Persona" className="ml-2 rounded-lg bg-[#221057] p-2" value={personaFilter} disabled={loading} onChange={(event) => {
+        setPersonaFilter(event.target.value); const first = sessions.find((s) => s.account_persona_id === event.target.value); if (first) void loadSession(first);
+      }}>{[...new Set(sessions.map((s) => s.account_persona_id))].map((id) => <option key={id} value={id}>{id}</option>)}</select></label>
       <label className="text-sm">Session<select aria-label="Session" className="ml-3 max-w-full rounded-lg bg-[#221057] p-2" value={data?.session.session_id ?? ''} disabled={loading} onChange={(event) => { const selected = sessions.find((s) => s.session_id === event.target.value); if (selected) void loadSession(selected); }}>
         {!data && <option value="">Choose a session</option>}
-        {sessions.map((s) => <option key={s.session_id} value={s.session_id}>{s.account_persona_id}{sessions.some((other) => other.account_persona_id === s.account_persona_id && other.session_id !== s.session_id) ? ` · visit ${s.visit_index}` : ''}{s.baseline ? ' · baseline' : ''}</option>)}
+        {sessions.filter((s) => !personaFilter || s.account_persona_id === personaFilter).map((s) => <option key={s.session_id} value={s.session_id}>{s.account_persona_id}{sessions.some((other) => other.account_persona_id === s.account_persona_id && other.session_id !== s.session_id) ? ` · visit ${s.visit_index}` : ''}{s.baseline ? ' · baseline' : ''}</option>)}
       </select></label>
     </div>
     <div className="mt-4 flex flex-wrap items-center gap-4">
       <Button variant="secondary" disabled={!data || loading} onClick={() => { if (data && elapsed >= data.session.duration_ms) setElapsed(0); setPlaying((value) => !value); }}>{playing ? 'Pause' : 'Play'}</Button>
       <label className="text-sm">Speed<select aria-label="Playback speed" className="ml-2 rounded-lg bg-[#221057] p-2" value={speed} onChange={(event) => setSpeed(Number(event.target.value))}>{[.5, 1, 2, 5, 10].map((value) => <option key={value} value={value}>{value}×</option>)}</select></label>
       <span className="text-sm tabular-nums">{(elapsed / 1000).toFixed(1)} / {((data?.session.duration_ms ?? 0) / 1000).toFixed(1)} s</span>
+      {data?.session.rounds && <span className="text-sm">{data.session.rounds} rounds</span>}
+      {data?.session.boundary_operator_changed && <span className="rounded-full bg-white/10 px-3 py-1 text-sm">Changed since previous session</span>}
       {operator && <span className={`rounded-full px-3 py-1 text-sm ${operator.operator_changed ? 'bg-amber-300 text-slate-950' : 'bg-white/10'}`}>{operator.operator_changed ? 'Different operator' : 'Account holder'} · {operator.under_19 ? 'Under 19' : '19+'}</span>}
     </div>
     <input aria-label="Replay timeline" type="range" min={0} max={data?.session.duration_ms ?? 1} step={20} value={elapsed} disabled={!data || loading} onChange={(event) => { setPlaying(false); setElapsed(Number(event.target.value)); }} className="mt-4 w-full accent-[#ff00aa]" />

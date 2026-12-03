@@ -6,6 +6,8 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "generate": "node record-browser.mjs",
+    "generate:longitudinal": "node record-longitudinal.mjs",
+    "status": "node status.mjs",
     "generate:simulation": "node generate.mjs",
     "validate": "node validate.mjs",
     "test": "node --test *.test.mjs"

@@ -1,0 +1,1010 @@
+[
+  {
+    "account_persona_id": "persona_001",
+    "split": "train",
+    "enrollment_sessions": [
+      "persona_001_session_01",
+      "persona_001_session_02",
+      "persona_001_session_03"
+    ],
+    "enrollment_cutoffs_ms": {},
+    "last_enrollment_at": "2026-01-03T09:57:34.724Z",
+    "moving_speed_mean_px_s": {
+      "mean": 930.4809407576364,
+      "sd": 62.136301894846454
+    },
+    "moving_speed_p95_px_s": {
+      "mean": 1971.2552852469742,
+      "sd": 154.5331405955804
+    },
+    "idle_fraction": {
+      "mean": 0.620761094984069,
+      "sd": 0.04556042227707301
+    },
+    "mean_bet": {
+      "mean": 16.36638888888889,
+      "sd": 2.689667156653449
+    },
+    "continue_rate": {
+      "mean": 0.24836601307189543,
+      "sd": 0.17851634357840082
+    },
+    "click_gap_mean_ms": {
+      "mean": 1703.3719548425431,
+      "sd": 154.84574135904037
+    },
+    "duration_ms": {
+      "mean": 43700.666666666664,
+      "sd": 34245.5963138166
+    },
+    "previous_session_gap_ms": {
+      "mean": 98943506.5,
+      "sd": 195223.5
+    },
+    "mean_visit_hour_utc": 6.444189079960097
+  },
+  {
+    "account_persona_id": "persona_002",
+    "split": "train",
+    "enrollment_sessions": [
+      "persona_002_session_01",
+      "persona_002_session_02",
+      "persona_002_session_03"
+    ],
+    "enrollment_cutoffs_ms": {},
+    "last_enrollment_at": "2026-01-04T15:25:36.813Z",
+    "moving_speed_mean_px_s": {
+      "mean": 436.11349841564044,
+      "sd": 24.788956588603696
+    },
+    "moving_speed_p95_px_s": {
+      "mean": 885.9370142131708,
+      "sd": 60.6802178762735
+    },
+    "idle_fraction": {
+      "mean": 0.49494179950579076,
+      "sd": 0.013612300684206626
+    },
+    "mean_bet": {
+      "mean": 15.083341503267974,
+      "sd": 3.4577920357738035
+    },
+    "continue_rate": {
+      "mean": 0.7446175850647396,
+      "sd": 0.04558414948766035
+    },
+    "click_gap_mean_ms": {
+      "mean": 2055.585832091103,
+      "sd": 109.45525396356771
+    },
+    "duration_ms": {
+      "mean": 176332.33333333334,
+      "sd": 43968.2398732944
+    },
+    "previous_session_gap_ms": {
+      "mean": 148440787,
+      "sd": 2559936
+    },
+    "mean_visit_hour_utc": 21.001926167745484
+  },
+  {
+    "account_persona_id": "persona_003",
+    "split": "train",
+    "enrollment_sessions": [
+      "persona_003_session_01",
+      "persona_003_session_02",
+      "persona_003_session_03"
+    ],
+    "enrollment_cutoffs_ms": {},
+    "last_enrollment_at": "2026-01-03T00:35:28.375Z",
+    "moving_speed_mean_px_s": {
+      "mean": 677.3926649425468,
+      "sd": 39.82254631829359
+    },
+    "moving_speed_p95_px_s": {
+      "mean": 1402.604809349946,
+      "sd": 88.8077903020504
+    },
+    "idle_fraction": {
+      "mean": 0.5863467108481402,
+      "sd": 0.020057827283564006
+    },
+    "mean_bet": {
+      "mean": 14.170396825396827,
+      "sd": 2.8444457708861703
+    },
+    "continue_rate": {
+      "mean": 0.6895860781730346,
+      "sd": 0.03352304540112828
+    },
+    "click_gap_mean_ms": {
+      "mean": 1626.0132926037522,
+      "sd": 94.401106911202
+    },
+    "duration_ms": {
+      "mean": 150033.33333333334,
+      "sd": 51220.036817202265
+    },
+    "previous_session_gap_ms": {
+      "mean": 75938639,
+      "sd": 3713821
+    },
+    "mean_visit_hour_utc": 3.0666790896769633
+  },
+  {
+    "account_persona_id": "persona_004",
+    "split": "validation",
+    "enrollment_sessions": [
+      "persona_004_session_01",
+      "persona_004_session_02",
+      "persona_004_session_03"
+    ],
+    "enrollment_cutoffs_ms": {},
+    "last_enrollment_at": "2026-01-03T08:17:36.758Z",
+    "moving_speed_mean_px_s": {
+      "mean": 433.7578253318129,
+      "sd": 33.57638480061584
+    },
+    "moving_speed_p95_px_s": {
+      "mean": 870.1087588347668,
+      "sd": 79.01949843143078
+    },
+    "idle_fraction": {
+      "mean": 0.5262791064467162,
+      "sd": 0.03242272470160338
+    },
+    "mean_bet": {
+      "mean": 18.942247474747475,
+      "sd": 4.450569195382938
+    },
+    "continue_rate": {
+      "mean": 0.9024822695035462,
+      "sd": 0.05165227663461202
+    },
+    "click_gap_mean_ms": {
+      "mean": 2075.5486398784865,
+      "sd": 246.59121053432898
+    },
+    "duration_ms": {
+      "mean": 277036.3333333333,
+      "sd": 334362.58483103174
+    },
+    "previous_session_gap_ms": {
+      "mean": 99509365,
+      "sd": 1214564
+    },
+    "mean_visit_hour_utc": 4.799994922267324
+  },
+  {
+    "account_persona_id": "persona_005",
+    "split": "train",
+    "enrollment_sessions": [
+      "persona_005_session_01",
+      "persona_005_session_02",
+      "persona_005_session_03"
+    ],
+    "enrollment_cutoffs_ms": {},
+    "last_enrollment_at": "2026-01-05T00:59:48.330Z",
+    "moving_speed_mean_px_s": {
+      "mean": 478.20035860106333,
+      "sd": 62.1255063774875
+    },
+    "moving_speed_p95_px_s": {
+      "mean": 979.5490286593978,
+      "sd": 154.3725500251779
+    },
+    "idle_fraction": {
+      "mean": 0.6383170555511829,
+      "sd": 0.04009430665729724
+    },
+    "mean_bet": {
+      "mean": 34.855574229691875,
+      "sd": 3.35828912417503
+    },
+    "continue_rate": {
+      "mean": 0.4816239316239317,
+      "sd": 0.07618113221873911
+    },
+    "click_gap_mean_ms": {
+      "mean": 2885.619376941417,
+      "sd": 219.5355703836408
+    },
+    "duration_ms": {
+      "mean": 143971.66666666666,
+      "sd": 53606.94968834628
+    },
+    "previous_session_gap_ms": {
+      "mean": 160069442,
+      "sd": 584523
+    },
+    "mean_visit_hour_utc": 4.596964013443735
+  },
+  {
+    "account_persona_id": "persona_006",
+    "split": "validation",
+    "enrollment_sessions": [
+      "persona_006_session_01",
+      "persona_006_session_02",
+      "persona_006_session_03"
+    ],
+    "enrollment_cutoffs_ms": {},
+    "last_enrollment_at": "2026-01-02T07:16:50.232Z",
+    "moving_speed_mean_px_s": {
+      "mean": 1034.156798037677,
+      "sd": 68.23036610158832
+    },
+    "moving_speed_p95_px_s": {
+      "mean": 2195.6632496996313,
+      "sd": 162.41215697499612
+    },
+    "idle_fraction": {
+      "mean": 0.6252702630316733,
+      "sd": 0.04021396482107882
+    },
+    "mean_bet": {
+      "mean": 17.9067032967033,
+      "sd": 1.1477542717730926
+    },
+    "continue_rate": {
+      "mean": 0.706337687469763,
+      "sd": 0.1459102974655545
+    },
+    "click_gap_mean_ms": {
+      "mean": 1138.1409574468087,
+      "sd": 73.92862323720293
+    },
+    "duration_ms": {
+      "mean": 73974.33333333333,
+      "sd": 44201.153381130476
+    },
+    "previous_session_gap_ms": {
+      "mean": 47008662.5,
+      "sd": 6736314.5
+    },
+    "mean_visit_hour_utc": 4.585270941393645
+  },
+  {
+    "account_persona_id": "persona_007",
+    "split": "train",
+    "enrollment_sessions": [
+      "persona_007_session_01",
+      "persona_007_session_02",
+      "persona_007_session_03"
+    ],
+    "enrollment_cutoffs_ms": {},
+    "last_enrollment_at": "2026-01-05T03:04:26.545Z",
+    "moving_speed_mean_px_s": {
+      "mean": 423.2027965091647,
+      "sd": 25.19420870406318
+    },
+    "moving_speed_p95_px_s": {
+      "mean": 871.0052646487184,
+      "sd": 46.72432222675388
+    },
+    "idle_fraction": {
+      "mean": 0.6499265723160804,
+      "sd": 0.0389762346251919
+    },
+    "mean_bet": {
+      "mean": 39.77814814814815,
+      "sd": 6.719809810980337
+    },
+    "continue_rate": {
+      "mean": 0.4537037037037037,
+      "sd": 0.35306807342477076
+    },
+    "click_gap_mean_ms": {
+      "mean": 2584.555555555555,
+      "sd": 342.6377347636285
+    },
+    "duration_ms": {
+      "mean": 64467,
+      "sd": 67524.15925183124
+    },
+    "previous_session_gap_ms": {
+      "mean": 146745678,
+      "sd": 1333355
+    },
+    "mean_visit_hour_utc": 9.30817180478192
+  },
+  {
+    "account_persona_id": "persona_008",
+    "split": "train",
+    "enrollment_sessions": [
+      "persona_008_session_01",
+      "persona_008_session_02",
+      "persona_008_session_03"
+    ],
+    "enrollment_cutoffs_ms": {},
+    "last_enrollment_at": "2026-01-04T06:20:53.799Z",
+    "moving_speed_mean_px_s": {
+      "mean": 877.8910214521899,
+      "sd": 73.87081041000404
+    },
+    "moving_speed_p95_px_s": {
+      "mean": 1880.346372726006,
+      "sd": 231.3802698132958
+    },
+    "idle_fraction": {
+      "mean": 0.7754989508962691,
+      "sd": 0.02965815942475867
+    },
+    "mean_bet": {
+      "mean": 21.29347222222222,
+      "sd": 4.516524115387466
+    },
+    "continue_rate": {
+      "mean": 0.5608465608465608,
+      "sd": 0.04597393438355231
+    },
+    "click_gap_mean_ms": {
+      "mean": 2294.2041521568003,
+      "sd": 182.5350141412167
+    },
+    "duration_ms": {
+      "mean": 117547.33333333333,
+      "sd": 73799.50389324369
+    },
+    "previous_session_gap_ms": {
+      "mean": 124126778,
+      "sd": 2956086
+    },
+    "mean_visit_hour_utc": 8.785039889627427
+  },
+  {
+    "account_persona_id": "persona_009",
+    "split": "train",
+    "enrollment_sessions": [
+      "persona_009_session_01",
+      "persona_009_session_02",
+      "persona_009_session_03"
+    ],
+    "enrollment_cutoffs_ms": {},
+    "last_enrollment_at": "2026-01-03T08:47:03.498Z",
+    "moving_speed_mean_px_s": {
+      "mean": 522.173543071313,
+      "sd": 96.77357793446953
+    },
+    "moving_speed_p95_px_s": {
+      "mean": 1073.644741138142,
+      "sd": 203.60166132200075
+    },
+    "idle_fraction": {
+      "mean": 0.6875113589826974,
+      "sd": 0.04891380652972469
+    },
+    "mean_bet": {
+      "mean": 20.848845238095237,
+      "sd": 2.8583439657385394
+    },
+    "continue_rate": {
+      "mean": 0.7660685895980014,
+      "sd": 0.03495620994303229
+    },
+    "click_gap_mean_ms": {
+      "mean": 2823.11169207137,
+      "sd": 122.40236644709083
+    },
+    "duration_ms": {
+      "mean": 254757,
+      "sd": 77622.5907108663
+    },
+    "previous_session_gap_ms": {
+      "mean": 70486471.5,
+      "sd": 535001.5
+    },
+    "mean_visit_hour_utc": 13.116919189558574
+  },
+  {
+    "account_persona_id": "persona_010",
+    "split": "test",
+    "enrollment_sessions": [
+      "persona_010_session_01",
+      "persona_010_session_02",
+      "persona_010_session_03"
+    ],
+    "enrollment_cutoffs_ms": {},
+    "last_enrollment_at": "2026-01-02T19:02:30.985Z",
+    "moving_speed_mean_px_s": {
+      "mean": 812.9830030620864,
+      "sd": 91.23763146901474
+    },
+    "moving_speed_p95_px_s": {
+      "mean": 1686.0425819663858,
+      "sd": 184.41860760684884
+    },
+    "idle_fraction": {
+      "mean": 0.7220063184507466,
+      "sd": 0.023598126380100913
+    },
+    "mean_bet": {
+      "mean": 48.15133333333333,
+      "sd": 4.281148236422354
+    },
+    "continue_rate": {
+      "mean": 0.48268398268398266,
+      "sd": 0.35819731520072134
+    },
+    "click_gap_mean_ms": {
+      "mean": 2275.398589065256,
+      "sd": 211.6407564954773
+    },
+    "duration_ms": {
+      "mean": 60779,
+      "sd": 55170.601356157065
+    },
+    "previous_session_gap_ms": {
+      "mean": 61186104.5,
+      "sd": 1643759.5
+    },
+    "mean_visit_hour_utc": 1.1075730952695189
+  },
+  {
+    "account_persona_id": "persona_011",
+    "split": "train",
+    "enrollment_sessions": [
+      "persona_011_session_01",
+      "persona_011_session_02",
+      "persona_011_session_03"
+    ],
+    "enrollment_cutoffs_ms": {},
+    "last_enrollment_at": "2026-01-04T15:17:37.983Z",
+    "moving_speed_mean_px_s": {
+      "mean": 873.6557251020681,
+      "sd": 34.39577597157822
+    },
+    "moving_speed_p95_px_s": {
+      "mean": 1791.3371790059202,
+      "sd": 33.333333333333385
+    },
+    "idle_fraction": {
+      "mean": 0.679359014431283,
+      "sd": 0.025345179921151633
+    },
+    "mean_bet": {
+      "mean": 91.45933333333333,
+      "sd": 7.813448292669651
+    },
+    "continue_rate": {
+      "mean": 0.6111111111111112,
+      "sd": 0.43744488188954506
+    },
+    "click_gap_mean_ms": {
+      "mean": 1412.5685185185187,
+      "sd": 140.40412837989476
+    },
+    "duration_ms": {
+      "mean": 56752.666666666664,
+      "sd": 62329.491844194876
+    },
+    "previous_session_gap_ms": {
+      "mean": 155361762.5,
+      "sd": 54213.5
+    },
+    "mean_visit_hour_utc": 20.119782695107737
+  },
+  {
+    "account_persona_id": "persona_012",
+    "split": "train",
+    "enrollment_sessions": [
+      "persona_012_session_01"
+    ],
+    "enrollment_cutoffs_ms": {},
+    "last_enrollment_at": "2026-01-01T20:45:11.203Z",
+    "moving_speed_mean_px_s": {
+      "mean": 563.6935894167943,
+      "sd": null
+    },
+    "moving_speed_p95_px_s": {
+      "mean": 1140.175425099138,
+      "sd": null
+    },
+    "idle_fraction": {
+      "mean": 0.5647495361781076,
+      "sd": null
+    },
+    "mean_bet": {
+      "mean": 27.628000000000004,
+      "sd": null
+    },
+    "continue_rate": {
+      "mean": 0.5,
+      "sd": null
+    },
+    "click_gap_mean_ms": {
+      "mean": 1855.84,
+      "sd": null
+    },
+    "duration_ms": {
+      "mean": 54406,
+      "sd": null
+    },
+    "previous_session_gap_ms": {
+      "mean": null,
+      "sd": null
+    },
+    "mean_visit_hour_utc": 20.75
+  },
+  {
+    "account_persona_id": "persona_051",
+    "split": "test",
+    "enrollment_sessions": [
+      "persona_051_session_01",
+      "persona_051_session_02",
+      "persona_051_session_03"
+    ],
+    "enrollment_cutoffs_ms": {},
+    "last_enrollment_at": "2026-01-01T18:23:53.791Z",
+    "moving_speed_mean_px_s": {
+      "mean": 282.13426619794467,
+      "sd": 25.62232170943235
+    },
+    "moving_speed_p95_px_s": {
+      "mean": 552.3098237823507,
+      "sd": 54.42584855006375
+    },
+    "idle_fraction": {
+      "mean": 0.4055442308796799,
+      "sd": 0.06793534100847494
+    },
+    "mean_bet": {
+      "mean": 84.54566666666666,
+      "sd": 12.923182691925735
+    },
+    "continue_rate": {
+      "mean": 0.44146825396825395,
+      "sd": 0.09400030622916405
+    },
+    "click_gap_mean_ms": {
+      "mean": 3110.609508547009,
+      "sd": 480.8824828224935
+    },
+    "duration_ms": {
+      "mean": 85245.66666666667,
+      "sd": 46130.470048427735
+    },
+    "previous_session_gap_ms": {
+      "mean": 31227286,
+      "sd": 2149438
+    },
+    "mean_visit_hour_utc": 19.859074792256184
+  },
+  {
+    "account_persona_id": "persona_052",
+    "split": "train",
+    "enrollment_sessions": [
+      "persona_052_session_01",
+      "persona_052_session_02",
+      "persona_052_session_03"
+    ],
+    "enrollment_cutoffs_ms": {},
+    "last_enrollment_at": "2026-01-05T21:44:48.272Z",
+    "moving_speed_mean_px_s": {
+      "mean": 578.7939116758549,
+      "sd": 9.891018707276773
+    },
+    "moving_speed_p95_px_s": {
+      "mean": 1180.8983044573315,
+      "sd": 16.529466186168285
+    },
+    "idle_fraction": {
+      "mean": 0.6906175671617095,
+      "sd": 0.04294640138628364
+    },
+    "mean_bet": {
+      "mean": 41.751666666666665,
+      "sd": 5.795628141587032
+    },
+    "continue_rate": {
+      "mean": 0.7402116402116402,
+      "sd": 0.06943524756434866
+    },
+    "click_gap_mean_ms": {
+      "mean": 2152.5367647058824,
+      "sd": 294.755819110269
+    },
+    "duration_ms": {
+      "mean": 48435,
+      "sd": 25887.72274006863
+    },
+    "previous_session_gap_ms": {
+      "mean": 177056846.5,
+      "sd": 2186525.5
+    },
+    "mean_visit_hour_utc": 20.34361859756975
+  },
+  {
+    "account_persona_id": "persona_053",
+    "split": "train",
+    "enrollment_sessions": [
+      "persona_053_session_01",
+      "persona_053_session_02",
+      "persona_053_session_03"
+    ],
+    "enrollment_cutoffs_ms": {},
+    "last_enrollment_at": "2026-01-04T01:05:15.770Z",
+    "moving_speed_mean_px_s": {
+      "mean": 308.8083160394571,
+      "sd": 12.99887911317319
+    },
+    "moving_speed_p95_px_s": {
+      "mean": 610.3678637208122,
+      "sd": 27.715730200731986
+    },
+    "idle_fraction": {
+      "mean": 0.3975154610530642,
+      "sd": 0.020224341585482867
+    },
+    "mean_bet": {
+      "mean": 19.549777777777777,
+      "sd": 3.668570458622342
+    },
+    "continue_rate": {
+      "mean": 0.5151975683890577,
+      "sd": 0.07768123269191012
+    },
+    "click_gap_mean_ms": {
+      "mean": 2647.2026697471442,
+      "sd": 141.68008779105386
+    },
+    "duration_ms": {
+      "mean": 185306.33333333334,
+      "sd": 79968.77171468594
+    },
+    "previous_session_gap_ms": {
+      "mean": 120683294,
+      "sd": 6428989
+    },
+    "mean_visit_hour_utc": 5.742005653635491
+  },
+  {
+    "account_persona_id": "persona_054",
+    "split": "train",
+    "enrollment_sessions": [
+      "persona_054_session_01",
+      "persona_054_session_02",
+      "persona_054_session_03"
+    ],
+    "enrollment_cutoffs_ms": {},
+    "last_enrollment_at": "2026-01-03T02:47:40.969Z",
+    "moving_speed_mean_px_s": {
+      "mean": 357.32858105438936,
+      "sd": 27.77738015317952
+    },
+    "moving_speed_p95_px_s": {
+      "mean": 714.5398176088971,
+      "sd": 56.05552327280559
+    },
+    "idle_fraction": {
+      "mean": 0.5561013291876852,
+      "sd": 0.03288176353238665
+    },
+    "mean_bet": {
+      "mean": 33.61977777777778,
+      "sd": 9.07607102682381
+    },
+    "continue_rate": {
+      "mean": 0.24497071555895086,
+      "sd": 0.04872621614079425
+    },
+    "click_gap_mean_ms": {
+      "mean": 3329.0524644945694,
+      "sd": 223.25641998371214
+    },
+    "duration_ms": {
+      "mean": 143705,
+      "sd": 46579.638520137385
+    },
+    "previous_session_gap_ms": {
+      "mean": 63243751,
+      "sd": 1003220
+    },
+    "mean_visit_hour_utc": 9.582767128518604
+  },
+  {
+    "account_persona_id": "persona_055",
+    "split": "train",
+    "enrollment_sessions": [
+      "persona_055_session_01",
+      "persona_055_session_02",
+      "persona_055_session_03"
+    ],
+    "enrollment_cutoffs_ms": {},
+    "last_enrollment_at": "2026-01-04T02:50:42.529Z",
+    "moving_speed_mean_px_s": {
+      "mean": 484.93103878367356,
+      "sd": 68.90943632113594
+    },
+    "moving_speed_p95_px_s": {
+      "mean": 987.3328650327129,
+      "sd": 127.24707920601227
+    },
+    "idle_fraction": {
+      "mean": 0.6871467731396255,
+      "sd": 0.036667797992420925
+    },
+    "mean_bet": {
+      "mean": 15.600800865800865,
+      "sd": 0.6427938757912572
+    },
+    "continue_rate": {
+      "mean": 0.5305010893246188,
+      "sd": 0.08548248939787999
+    },
+    "click_gap_mean_ms": {
+      "mean": 3280.831252149983,
+      "sd": 29.09454718307148
+    },
+    "duration_ms": {
+      "mean": 124884.66666666667,
+      "sd": 42675.747447727525
+    },
+    "previous_session_gap_ms": {
+      "mean": 93466070.5,
+      "sd": 11091925.5
+    },
+    "mean_visit_hour_utc": 1.9739826615814486
+  },
+  {
+    "account_persona_id": "persona_056",
+    "split": "train",
+    "enrollment_sessions": [
+      "persona_056_session_01",
+      "persona_056_session_02",
+      "persona_056_session_03"
+    ],
+    "enrollment_cutoffs_ms": {},
+    "last_enrollment_at": "2026-01-04T08:10:27.350Z",
+    "moving_speed_mean_px_s": {
+      "mean": 536.0465696059754,
+      "sd": 74.48956227105116
+    },
+    "moving_speed_p95_px_s": {
+      "mean": 1106.2777977796488,
+      "sd": 163.2847191679972
+    },
+    "idle_fraction": {
+      "mean": 0.6923524322828056,
+      "sd": 0.0264491019076547
+    },
+    "mean_bet": {
+      "mean": 3.4975,
+      "sd": 1.2497716458084118
+    },
+    "continue_rate": {
+      "mean": 0.4916666666666667,
+      "sd": 0.1711886548681178
+    },
+    "click_gap_mean_ms": {
+      "mean": 3243.520467836257,
+      "sd": 156.53195296760651
+    },
+    "duration_ms": {
+      "mean": 49485,
+      "sd": 13191.152666339158
+    },
+    "previous_session_gap_ms": {
+      "mean": 137866316.5,
+      "sd": 408841.5
+    },
+    "mean_visit_hour_utc": 6.046347720811955
+  },
+  {
+    "account_persona_id": "persona_057",
+    "split": "train",
+    "enrollment_sessions": [
+      "persona_057_session_01",
+      "persona_057_session_02",
+      "persona_057_session_03"
+    ],
+    "enrollment_cutoffs_ms": {},
+    "last_enrollment_at": "2026-01-03T05:43:02.187Z",
+    "moving_speed_mean_px_s": {
+      "mean": 364.42316521706516,
+      "sd": 30.58392497842532
+    },
+    "moving_speed_p95_px_s": {
+      "mean": 739.1955710037956,
+      "sd": 52.03310207572307
+    },
+    "idle_fraction": {
+      "mean": 0.6692463287891419,
+      "sd": 0.030097028915928328
+    },
+    "mean_bet": {
+      "mean": 17.62780303030303,
+      "sd": 4.414914438790017
+    },
+    "continue_rate": {
+      "mean": 0.6982286634460548,
+      "sd": 0.103900554309683
+    },
+    "click_gap_mean_ms": {
+      "mean": 3898.609960384833,
+      "sd": 377.4767877073255
+    },
+    "duration_ms": {
+      "mean": 141918.33333333334,
+      "sd": 90840.50002186371
+    },
+    "previous_session_gap_ms": {
+      "mean": 56085994.5,
+      "sd": 5227989.5
+    },
+    "mean_visit_hour_utc": 22.42725449586338
+  },
+  {
+    "account_persona_id": "persona_058",
+    "split": "train",
+    "enrollment_sessions": [
+      "persona_058_session_01",
+      "persona_058_session_02",
+      "persona_058_session_03"
+    ],
+    "enrollment_cutoffs_ms": {},
+    "last_enrollment_at": "2026-01-02T10:19:56.200Z",
+    "moving_speed_mean_px_s": {
+      "mean": 426.3887221371333,
+      "sd": 32.83544214718117
+    },
+    "moving_speed_p95_px_s": {
+      "mean": 852.4914362482476,
+      "sd": 53.510890212380765
+    },
+    "idle_fraction": {
+      "mean": 0.5699578815849756,
+      "sd": 0.1179462884860623
+    },
+    "mean_bet": {
+      "mean": 8.548333333333334,
+      "sd": 3.690958171291328
+    },
+    "continue_rate": {
+      "mean": 0.3333333333333333,
+      "sd": null
+    },
+    "click_gap_mean_ms": {
+      "mean": 2918.764705882353,
+      "sd": 815.2193635621295
+    },
+    "duration_ms": {
+      "mean": 20939.333333333332,
+      "sd": 14650.468578020143
+    },
+    "previous_session_gap_ms": {
+      "mean": 25513426,
+      "sd": 1881737
+    },
+    "mean_visit_hour_utc": 2.07560373860586
+  },
+  {
+    "account_persona_id": "persona_059",
+    "split": "train",
+    "enrollment_sessions": [
+      "persona_059_session_01",
+      "persona_059_session_02",
+      "persona_059_session_03"
+    ],
+    "enrollment_cutoffs_ms": {},
+    "last_enrollment_at": "2026-01-04T05:59:18.907Z",
+    "moving_speed_mean_px_s": {
+      "mean": 610.013209055791,
+      "sd": 55.214121745887816
+    },
+    "moving_speed_p95_px_s": {
+      "mean": 1260.5744030244036,
+      "sd": 96.93810815701987
+    },
+    "idle_fraction": {
+      "mean": 0.6256546972220351,
+      "sd": 0.07286218219063591
+    },
+    "mean_bet": {
+      "mean": 17.549722222222222,
+      "sd": 3.017209614532058
+    },
+    "continue_rate": {
+      "mean": 0.7762345679012346,
+      "sd": 0.05403438703707283
+    },
+    "click_gap_mean_ms": {
+      "mean": 2016.1246516893068,
+      "sd": 248.84338349389392
+    },
+    "duration_ms": {
+      "mean": 86800,
+      "sd": 46689.98796315972
+    },
+    "previous_session_gap_ms": {
+      "mean": 106760626.5,
+      "sd": 7143912.5
+    },
+    "mean_visit_hour_utc": 2.0229219143892685
+  },
+  {
+    "account_persona_id": "persona_060",
+    "split": "train",
+    "enrollment_sessions": [
+      "persona_060_session_01",
+      "persona_060_session_02",
+      "persona_060_session_03"
+    ],
+    "enrollment_cutoffs_ms": {},
+    "last_enrollment_at": "2026-01-02T23:40:14.271Z",
+    "moving_speed_mean_px_s": {
+      "mean": 746.2924870093802,
+      "sd": 51.53641343809288
+    },
+    "moving_speed_p95_px_s": {
+      "mean": 1563.9291668383821,
+      "sd": 127.54512421674814
+    },
+    "idle_fraction": {
+      "mean": 0.6665036273020397,
+      "sd": 0.011387672646182904
+    },
+    "mean_bet": {
+      "mean": 37.23622222222222,
+      "sd": 2.0258614140991527
+    },
+    "continue_rate": {
+      "mean": 0.8160497397339502,
+      "sd": 0.023776324449718694
+    },
+    "click_gap_mean_ms": {
+      "mean": 1666.1941773474166,
+      "sd": 176.1017857174192
+    },
+    "duration_ms": {
+      "mean": 191479,
+      "sd": 105348.51517067844
+    },
+    "previous_session_gap_ms": {
+      "mean": 48277617,
+      "sd": 686121
+    },
+    "mean_visit_hour_utc": 22.01927591387167
+  },
+  {
+    "account_persona_id": "persona_061",
+    "split": "test",
+    "enrollment_sessions": [
+      "persona_061_session_01"
+    ],
+    "enrollment_cutoffs_ms": {},
+    "last_enrollment_at": "2026-01-01T21:32:23.852Z",
+    "moving_speed_mean_px_s": {
+      "mean": 507.93639530847867,
+      "sd": null
+    },
+    "moving_speed_p95_px_s": {
+      "mean": 1051.189802081432,
+      "sd": null
+    },
+    "idle_fraction": {
+      "mean": 0.48838643371017476,
+      "sd": null
+    },
+    "mean_bet": {
+      "mean": 141.554,
+      "sd": null
+    },
+    "continue_rate": {
+      "mean": 0.4117647058823529,
+      "sd": null
+    },
+    "click_gap_mean_ms": {
+      "mean": 1988.7291666666667,
+      "sd": null
+    },
+    "duration_ms": {
+      "mean": 98148,
+      "sd": null
+    },
+    "previous_session_gap_ms": {
+      "mean": null,
+      "sd": null
+    },
+    "mean_visit_hour_utc": 21.53333333333333
+  }
+]
