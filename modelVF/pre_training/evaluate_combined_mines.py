@@ -118,8 +118,7 @@ def gameplay_session_alerts(scorer, data_dir, split, threshold, consecutive):
     sessions = get_gameplay_session_splits(data_dir)[SPLITS.index(split)]
     if not sessions:
         return {}
-    scored = score_sessions(scorer.score_features, sessions,
-                            include_log_bet_fraction=scorer.include_log_bet_fraction)
+    scored = score_sessions(scorer.score_features, sessions, **scorer.feature_kwargs())
     result = {}
     for (steps, scores, switch), rows in zip(scored, sessions):
         policy = GameplayAlertPolicy(threshold, consecutive)
@@ -252,7 +251,8 @@ def main():
     truth = session_truth(args.dataset, args.split, split)
     cursor_windows = cursor_session_scores(CursorScorer.from_checkpoint(args.cursor_checkpoint),
                                            args.dataset / "model_pairs", args.split, split)
-    gameplay = gameplay_session_alerts(GameplayScorer.from_checkpoint(args.gameplay_checkpoint),
+    gameplay = gameplay_session_alerts(GameplayScorer.from_checkpoint(args.gameplay_checkpoint,
+                                                                      allow_experimental=True),
                                        args.gameplay_data, args.split,
                                        args.gameplay_threshold, args.gameplay_windows)
     rule = (args.cursor_minor, args.cursor_handoff, args.cursor_strikes)

@@ -47,8 +47,20 @@ def _pair_feature_names(names):
     )
 
 
+# Mines-only signals, available in the recorded Mines dataset (offline experiments;
+# the browser collector does not send them yet).
+MINES_EXTRA_FEATURE_NAMES = (
+    "mean_log_tile_gap_s",      # pace of tile picks inside a round
+    "mean_log1p_tiles_opened",  # how far into a round the player goes
+    "cashout_rate",             # rounds ended by cashing out rather than a mine
+    "tile_miss_rate",           # tile clicks that missed the board
+    "mean_mine_density",        # mines chosen relative to grid size
+)
+MINES_GAMEPLAY_FEATURE_NAMES = GAMEPLAY_FEATURE_NAMES + MINES_EXTRA_FEATURE_NAMES
+
 LEGACY_GAMEPLAY_PAIR_FEATURE_NAMES = _pair_feature_names(LEGACY_GAMEPLAY_FEATURE_NAMES)
 GAMEPLAY_PAIR_FEATURE_NAMES = _pair_feature_names(GAMEPLAY_FEATURE_NAMES)
+MINES_GAMEPLAY_PAIR_FEATURE_NAMES = _pair_feature_names(MINES_GAMEPLAY_FEATURE_NAMES)
 
 
 def _numeric(row, name):
@@ -61,8 +73,8 @@ def _numeric(row, name):
     return value
 
 
-def summarize_gameplay(rows, *, include_log_bet_fraction=True):
-    """Return gameplay averages in schema order (five, or four for legacy)."""
+def summarize_gameplay(rows, *, include_log_bet_fraction=True, include_mines=False):
+    """Return gameplay averages in schema order (five, four for legacy, ten with Mines signals)."""
     if not rows:
         raise ValueError("At least one gameplay action is required")
 
@@ -87,6 +99,16 @@ def summarize_gameplay(rows, *, include_log_bet_fraction=True):
         row_values = (math.log(gap), fraction, click_ms, misclick)
         if include_log_bet_fraction:
             row_values += (math.log1p(100 * fraction),)
+        if include_mines:
+            tile_gap = _numeric(row, "tile_gap_s")
+            tiles = _numeric(row, "tiles_opened")
+            cashed_out = _numeric(row, "cashed_out")
+            miss_rate = _numeric(row, "tile_miss_rate")
+            density = _numeric(row, "mine_density")
+            if tile_gap <= 0 or tiles < 0 or cashed_out not in (0, 1) or not 0 <= miss_rate <= 1 \
+                    or not 0 <= density <= 1:
+                raise ValueError("Mines fields out of range")
+            row_values += (math.log(tile_gap), math.log1p(tiles), cashed_out, miss_rate, density)
         values.append(row_values)
 
     return [math.fsum(column) / len(values) for column in zip(*values)]
@@ -112,6 +134,7 @@ def latest_gameplay_features(
     window_size=cfg.GAMEPLAY_WINDOW_SIZE,
     *,
     include_log_bet_fraction=True,
+    include_mines=False,
 ):
     """Return 15 baseline/recent/difference values, or None during warm-up.
 
@@ -123,8 +146,9 @@ def latest_gameplay_features(
     if len(rows) < baseline_size + window_size:
         return None
 
-    baseline = summarize_gameplay(rows[:baseline_size], include_log_bet_fraction=include_log_bet_fraction)
-    recent = summarize_gameplay(rows[-window_size:], include_log_bet_fraction=include_log_bet_fraction)
+    kwargs = {"include_log_bet_fraction": include_log_bet_fraction, "include_mines": include_mines}
+    baseline = summarize_gameplay(rows[:baseline_size], **kwargs)
+    recent = summarize_gameplay(rows[-window_size:], **kwargs)
     return _combine(baseline, recent)
 
 
@@ -134,20 +158,32 @@ def make_gameplay_features(
     window_size=cfg.GAMEPLAY_WINDOW_SIZE,
     *,
     include_log_bet_fraction=True,
+    include_mines=False,
 ):
     """Return (step, feature vector) for each complete historical window.
 
     For offline training, rows must additionally contain an integer ``step``
     and arrive sorted by step. Each result uses only data available at that
     step, not future actions or the dataset's age/handoff labels.
+
+    If the rows carry a ``baseline_rows`` value (an owner profile written by
+    ``mines_gameplay_export --full-profile``), the first that many rows are the
+    baseline, whatever ``baseline_size`` says, and windows are scored from the
+    first row after the profile onwards.
     """
     _check_window_sizes(baseline_size, window_size)
-    if len(rows) < baseline_size + window_size:
+    profile_rows = str(rows[0].get("baseline_rows", "")) if rows else ""
+    first_end = baseline_size + window_size
+    if profile_rows not in ("", "None"):
+        baseline_size = int(profile_rows)
+        first_end = max(baseline_size + 1, window_size)
+    if baseline_size <= 0 or len(rows) < first_end:
         return []
 
-    baseline = summarize_gameplay(rows[:baseline_size], include_log_bet_fraction=include_log_bet_fraction)
+    kwargs = {"include_log_bet_fraction": include_log_bet_fraction, "include_mines": include_mines}
+    baseline = summarize_gameplay(rows[:baseline_size], **kwargs)
     result = []
-    for end in range(baseline_size + window_size, len(rows) + 1):
-        recent = summarize_gameplay(rows[end - window_size:end], include_log_bet_fraction=include_log_bet_fraction)
+    for end in range(first_end, len(rows) + 1):
+        recent = summarize_gameplay(rows[end - window_size:end], **kwargs)
         result.append((int(rows[end - 1]["step"]), _combine(baseline, recent)))
     return result

@@ -23,8 +23,16 @@ means; the model and its 15 features are the same either way.
     from round 1 is a handoff at the visit's first round. Accounts with fewer
     than B profile rounds are skipped and counted.
 
+``--full-profile`` (owner mode) makes all profile bets the baseline instead of
+the first B, records their count in ``baseline_rows``, and only skips accounts
+with fewer profile bets than the recent window.
+
 In both modes a handoff whose new player never starts a round is skipped,
 because bets cannot show it.
+
+Each row also carries Mines signals for its round: ``tile_gap_s`` (geometric
+mean time between tile picks), ``tiles_opened``, ``cashed_out``,
+``tile_miss_rate`` (clicks that missed the board) and ``mine_density``.
 
 Per round, as in the browser collector:
 
@@ -50,6 +58,7 @@ import argparse
 import csv
 import gzip
 import json
+import math
 from collections import Counter
 from pathlib import Path
 
@@ -60,6 +69,7 @@ BET_TARGETS = frozenset({"place-bet", "play-again"})
 BASELINE_MODES = ("visit", "owner")
 FIELDNAMES = (
     "session_id", "step", "gap_s", "bet", "balance_before", "click_ms", "misclick",
+    "tile_gap_s", "tiles_opened", "cashed_out", "tile_miss_rate", "mine_density", "baseline_rows",
     "switch_step", "split", "source_session", "account", "visit_index", "in_visit",
     "actor_changed", "handoff_mode", "handoff_kind", "account_under_19",
 )
@@ -121,13 +131,38 @@ def extract_rounds(actions, operators, owner):
                 "balance_before": balance,
                 "click_ms": float(last_hold) if last_hold is not None else -1.0,
                 "misclick": int(missed),
+                "round": event.get("round"), "t_ms": t_ms,
+                "mine_density": (float(event.get("mines", 0)) / float(event["grid_size"])
+                                 if event.get("grid_size") else 0.0),
                 "actor": _actor_at(operators, t_ms, owner),
                 "actor_changed": _actor_at(operators, t_ms, owner) != owner,
                 "valid": valid,
             })
             previous_start = t_ms
             last_hold, missed = None, False
+    _add_round_play(actions, rounds)
     return rounds
+
+
+def _add_round_play(actions, rounds):
+    """Mines signals per round: pace of tile picks, tiles opened, cash-out, missed tiles."""
+    by_round = {}
+    for event in actions:
+        by_round.setdefault(event.get("round"), []).append(event)
+    for r in rounds:
+        events = [e for e in by_round.get(r["round"], []) if e.get("t_ms", 0) >= r["t_ms"]]
+        reveals = [e["t_ms"] for e in events if e.get("event") == "tile_revealed"]
+        ended = [e for e in events if e.get("event") == "round_ended"]
+        misses = sum(e.get("event") == "pointerdown" and e.get("target") == "board_gap" for e in events)
+        times = [r["t_ms"]] + reveals
+        gaps = [max(b - a, 1) / 1000.0 for a, b in zip(times, times[1:])]
+        if not gaps:  # no tile picked: time until the round ended, else one second
+            end = ended[0]["t_ms"] if ended else r["t_ms"] + 1000
+            gaps = [max(end - r["t_ms"], 1) / 1000.0]
+        r["tile_gap_s"] = math.exp(sum(math.log(g) for g in gaps) / len(gaps))  # geometric mean
+        r["tiles_opened"] = len(reveals)
+        r["cashed_out"] = int(bool(ended) and ended[0].get("status") == "cashed-out")
+        r["tile_miss_rate"] = misses / (len(reveals) + misses) if (reveals or misses) else 0.0
 
 
 def _load_visit(dataset, session, owner):
@@ -155,7 +190,7 @@ def _visit_mode(dataset, sessions, baseline_size, window_size, skipped):
         yield session, [], rounds, (changed[0] if changed else None)
 
 
-def _owner_mode(dataset, sessions, baseline_size, window_size, skipped):
+def _owner_mode(dataset, sessions, baseline_size, window_size, skipped, full_profile=False):
     """Yield (session, prefix, rounds, first_changed_index) with the owner's profile as baseline."""
     by_account = {}
     for session in sessions:
@@ -165,11 +200,14 @@ def _owner_mode(dataset, sessions, baseline_size, window_size, skipped):
         for session in (s for s in visits if s.get("baseline")):
             profile.extend(r for r in _valid_rounds(dataset, session, skipped) if not r["actor_changed"])
         later = [s for s in visits if not s.get("baseline")]
-        if len(profile) < baseline_size:
+        if len(profile) < (window_size if full_profile else baseline_size):
             skipped["account_profile_too_short"] += 1
             skipped["visits_of_short_profile_accounts"] += len(later)
             continue
-        prefix = profile[:baseline_size] + (profile[-(window_size - 1):] if window_size > 1 else [])
+        if full_profile:  # all profile bets are the baseline; the recent window may reach back into them
+            prefix = profile
+        else:
+            prefix = profile[:baseline_size] + (profile[-(window_size - 1):] if window_size > 1 else [])
         for session in later:
             rounds = _valid_rounds(dataset, session, skipped)
             if not rounds:
@@ -189,7 +227,7 @@ def _valid_rounds(dataset, session, skipped):
 
 def export_mines_gameplay(dataset_dir, out_dir, baseline="visit",
                           baseline_size=cfg.GAMEPLAY_BASELINE_SIZE,
-                          window_size=cfg.GAMEPLAY_WINDOW_SIZE, resplit=None):
+                          window_size=cfg.GAMEPLAY_WINDOW_SIZE, resplit=None, full_profile=False):
     """Write ``sessions.csv`` and ``handoff_sessions.csv``; return a summary.
 
     ``resplit`` is the result of ``mines_resplit.resplit``: people get its
@@ -210,8 +248,13 @@ def export_mines_gameplay(dataset_dir, out_dir, baseline="visit",
     written = Counter()
     normal_rows, handoff_rows = [], []
     stream_id = 0
-    mode = _visit_mode if baseline == "visit" else _owner_mode
-    for session, prefix, rounds, changed_at in mode(dataset, sessions, baseline_size, window_size, skipped):
+    if full_profile and baseline != "owner":
+        raise ValueError("full_profile needs baseline='owner'")
+    if baseline == "visit":
+        stream = _visit_mode(dataset, sessions, baseline_size, window_size, skipped)
+    else:
+        stream = _owner_mode(dataset, sessions, baseline_size, window_size, skipped, full_profile)
+    for session, prefix, rounds, changed_at in stream:
         sid = session["session_id"]
         label = labels.get(sid, {})
         if label.get("handoff") and changed_at is None:
@@ -226,6 +269,9 @@ def export_mines_gameplay(dataset_dir, out_dir, baseline="visit",
                 "session_id": stream_id, "step": step,
                 "gap_s": r["gap_s"], "bet": r["bet"], "balance_before": r["balance_before"],
                 "click_ms": r["click_ms"], "misclick": r["misclick"],
+                "tile_gap_s": r["tile_gap_s"], "tiles_opened": r["tiles_opened"], "cashed_out": r["cashed_out"],
+                "tile_miss_rate": r["tile_miss_rate"], "mine_density": r["mine_density"],
+                "baseline_rows": len(prefix) if full_profile else "",
                 "switch_step": "" if switch is None else switch,
                 "split": session["split"], "source_session": sid,
                 "account": session["account_persona_id"], "visit_index": session["visit_index"],
@@ -249,6 +295,7 @@ def export_mines_gameplay(dataset_dir, out_dir, baseline="visit",
     source_status = json.loads(manifest_path.read_text()).get("status") if manifest_path.exists() else None
     summary = {
         "source": str(dataset), "source_status": source_status, "baseline": baseline,
+        "full_profile": full_profile,
         "resplit_seed": None if resplit is None else resplit["seed"],
         "resplit_move": None if resplit is None else resplit["move"],
         "baseline_size": baseline_size, "window_size": window_size,
@@ -267,6 +314,9 @@ def main():
     parser.add_argument("--baseline", choices=BASELINE_MODES, default="visit",
                         help="visit: compare with the start of the same visit; owner: with the owner's profile")
     parser.add_argument("--out", type=Path, help="default: machine_learning/mines_gameplay_<baseline>")
+    parser.add_argument("--full-profile", action="store_true",
+                        help="owner mode: use all profile bets as the baseline (not just the first ones)")
+    parser.add_argument("--window-size", type=int, default=cfg.GAMEPLAY_WINDOW_SIZE)
     parser.add_argument("--resplit-seed", type=int, help="move training people into validation (see mines_resplit)")
     parser.add_argument("--resplit-move", type=int, default=DEFAULT_MOVE)
     args = parser.parse_args()
@@ -275,7 +325,8 @@ def main():
     if not (args.dataset / "sessions.jsonl").exists():
         parser.error(f"{args.dataset} has no sessions.jsonl")
     split = None if args.resplit_seed is None else resplit(args.dataset, args.resplit_seed, args.resplit_move)
-    summary = export_mines_gameplay(args.dataset, args.out, baseline=args.baseline, resplit=split)
+    summary = export_mines_gameplay(args.dataset, args.out, baseline=args.baseline, resplit=split,
+                                    full_profile=args.full_profile, window_size=args.window_size)
     if summary["source_status"] not in (None, "ready", "complete"):
         print(f"Warning: source dataset status is '{summary['source_status']}' (partial recording).")
     print(json.dumps(summary, indent=2))

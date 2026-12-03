@@ -15,11 +15,11 @@ from modelVF.pre_training.gameplay_model import GameplayScorer
 from modelVF.pre_training.synthetic_gameplay import make_synthetic_gameplay_sessions
 
 
-def score_sessions(score_features, sessions, *, include_log_bet_fraction=True):
+def score_sessions(score_features, sessions, *, include_log_bet_fraction=True, **feature_kwargs):
     """Return window steps, probabilities and handoff step for every session."""
     scored = []
     for rows in sessions:
-        windows = make_gameplay_features(rows, include_log_bet_fraction=include_log_bet_fraction)
+        windows = make_gameplay_features(rows, include_log_bet_fraction=include_log_bet_fraction, **feature_kwargs)
         if not windows:
             raise ValueError(f"Session {rows[0]['session_id']} has no complete gameplay windows")
         steps, vectors = zip(*windows)
@@ -104,14 +104,14 @@ def main():
     if any(budget is not None and budget < 0 for budget in (args.max_normal_alerts, args.max_pre_alerts)):
         parser.error("alert budgets must be non-negative")
     checkpoint = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
-    scorer = GameplayScorer.from_checkpoint(args.checkpoint)
+    scorer = GameplayScorer.from_checkpoint(args.checkpoint, allow_experimental=True)
     if args.synthetic_seed is not None:
         if args.synthetic_seed <= 0 or args.synthetic_seed == checkpoint.get("extra_train_seed"):
             parser.error("provide a fresh synthetic seed distinct from training seeds")
         sessions = make_synthetic_gameplay_sessions(args.synthetic_seed, args.synthetic_normal, args.synthetic_handoffs)
     else:
         sessions = get_gameplay_session_splits(args.data_dir, checkpoint["seed"])[1 if args.split == "validation" else 2]
-    scored = score_sessions(scorer.score_features, sessions, include_log_bet_fraction=scorer.include_log_bet_fraction)
+    scored = score_sessions(scorer.score_features, sessions, **scorer.feature_kwargs())
     if args.sweep:
         baseline, candidates = rank_validation_policies(
             scored, max_normal_alerts=args.max_normal_alerts, max_pre_alerts=args.max_pre_alerts)

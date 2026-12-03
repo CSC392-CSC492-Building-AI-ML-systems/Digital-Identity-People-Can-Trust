@@ -92,9 +92,8 @@ def main():
         parser.error(f"no {args.split} visits in {args.data_dir}")
     if any("handoff_mode" not in rows[0] for rows in sessions):
         parser.error("data was not written by mines_gameplay_export")
-    scorer = GameplayScorer.from_checkpoint(args.checkpoint)
-    scored = score_sessions(scorer.score_features, sessions,
-                            include_log_bet_fraction=scorer.include_log_bet_fraction)
+    scorer = GameplayScorer.from_checkpoint(args.checkpoint, allow_experimental=True)
+    scored = score_sessions(scorer.score_features, sessions, **scorer.feature_kwargs())
 
     summary_path = args.data_dir / "export_summary.json"
     if summary_path.exists():

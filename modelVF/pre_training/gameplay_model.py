@@ -10,6 +10,7 @@ from modelVF import configs as cfg
 from modelVF.pre_training.gameplay_features import (
     GAMEPLAY_PAIR_FEATURE_NAMES,
     LEGACY_GAMEPLAY_PAIR_FEATURE_NAMES,
+    MINES_GAMEPLAY_PAIR_FEATURE_NAMES,
     latest_gameplay_features,
 )
 
@@ -29,27 +30,45 @@ class GameplayHandoffModel(nn.Module):
         return self.network(features).squeeze(-1)
 
 
+KNOWN_SCHEMAS = (GAMEPLAY_PAIR_FEATURE_NAMES, LEGACY_GAMEPLAY_PAIR_FEATURE_NAMES, MINES_GAMEPLAY_PAIR_FEATURE_NAMES)
+
+
 class GameplayScorer:
     """Load a frozen gameplay checkpoint and score raw vectors or bet records."""
 
-    def __init__(self, model, mean, std, feature_names=GAMEPLAY_PAIR_FEATURE_NAMES):
+    def __init__(self, model, mean, std, feature_names=GAMEPLAY_PAIR_FEATURE_NAMES,
+                 baseline_size=cfg.GAMEPLAY_BASELINE_SIZE, window_size=cfg.GAMEPLAY_WINDOW_SIZE):
         self.model = model.eval()
         self.mean = mean
         self.std = std
         self.feature_names = tuple(feature_names)
-        if self.feature_names not in (GAMEPLAY_PAIR_FEATURE_NAMES, LEGACY_GAMEPLAY_PAIR_FEATURE_NAMES):
+        if self.feature_names not in KNOWN_SCHEMAS:
             raise ValueError("Unknown gameplay feature schema")
-        self.include_log_bet_fraction = self.feature_names == GAMEPLAY_PAIR_FEATURE_NAMES
+        self.include_log_bet_fraction = self.feature_names != LEGACY_GAMEPLAY_PAIR_FEATURE_NAMES
+        self.include_mines = self.feature_names == MINES_GAMEPLAY_PAIR_FEATURE_NAMES
+        self.baseline_size = baseline_size
+        self.window_size = window_size
+
+    def feature_kwargs(self):
+        """Settings for ``make_gameplay_features`` / ``score_sessions`` that match this model."""
+        return {"baseline_size": self.baseline_size, "window_size": self.window_size,
+                "include_log_bet_fraction": self.include_log_bet_fraction, "include_mines": self.include_mines}
 
     @classmethod
-    def from_checkpoint(cls, path=cfg.GAMEPLAY_CHECKPOINT_PATH):
+    def from_checkpoint(cls, path=cfg.GAMEPLAY_CHECKPOINT_PATH, *, allow_experimental=False):
+        """Load a checkpoint. By default only what the live app can feed (15 features,
+        configured window sizes); offline tools pass ``allow_experimental=True`` to
+        also load Mines-signal or different-window models."""
         checkpoint = torch.load(Path(path), map_location="cpu", weights_only=True)
         feature_names = tuple(checkpoint.get("feature_names", ()))
+        sizes = (checkpoint.get("baseline_size"), checkpoint.get("window_size"))
+        app_ready = (feature_names != MINES_GAMEPLAY_PAIR_FEATURE_NAMES
+                     and sizes == (cfg.GAMEPLAY_BASELINE_SIZE, cfg.GAMEPLAY_WINDOW_SIZE))
         if (
             checkpoint.get("model_type") != cfg.GAMEPLAY_MODEL_TYPE
-            or feature_names not in (GAMEPLAY_PAIR_FEATURE_NAMES, LEGACY_GAMEPLAY_PAIR_FEATURE_NAMES)
-            or checkpoint.get("baseline_size") != cfg.GAMEPLAY_BASELINE_SIZE
-            or checkpoint.get("window_size") != cfg.GAMEPLAY_WINDOW_SIZE
+            or feature_names not in KNOWN_SCHEMAS
+            or not all(isinstance(v, int) and v > 0 for v in sizes)
+            or not (app_ready or allow_experimental)
         ):
             raise ValueError("Incompatible gameplay checkpoint or feature schema")
         mean, std = checkpoint["mean"], checkpoint["std"]
@@ -60,7 +79,7 @@ class GameplayScorer:
             raise ValueError("Invalid gameplay checkpoint normalization")
         model = GameplayHandoffModel(len(feature_names))
         model.load_state_dict(checkpoint["model_state"])
-        return cls(model, mean, std, feature_names)
+        return cls(model, mean, std, feature_names, *sizes)
 
     @torch.no_grad()
     def score_features(self, features):
@@ -73,7 +92,9 @@ class GameplayScorer:
 
     def score_session(self, rows):
         """Score the latest complete gameplay window; None while warming up."""
-        features = latest_gameplay_features(rows, include_log_bet_fraction=self.include_log_bet_fraction)
+        features = latest_gameplay_features(rows, self.baseline_size, self.window_size,
+                                            include_log_bet_fraction=self.include_log_bet_fraction,
+                                            include_mines=self.include_mines)
         if features is None:
             return None
         return self.score_features(features).item()

@@ -55,12 +55,13 @@ def handoff_step(rows):
     return int(value) if value not in (None, "") else None
 
 
-def make_gameplay_examples(sessions, *, include_log_bet_fraction=True):
+def make_gameplay_examples(sessions, *, include_log_bet_fraction=True, **feature_kwargs):
     """Return tensors of gameplay inputs and handoff labels for a split."""
     features, labels = [], []
     for rows in sessions:
         switch = handoff_step(rows)
-        for step, vector in make_gameplay_features(rows, include_log_bet_fraction=include_log_bet_fraction):
+        for step, vector in make_gameplay_features(rows, include_log_bet_fraction=include_log_bet_fraction,
+                                                   **feature_kwargs):
             features.append(vector)
             labels.append(float(switch is not None and step >= switch))
     if not features:
@@ -69,13 +70,14 @@ def make_gameplay_examples(sessions, *, include_log_bet_fraction=True):
 
 
 def make_gameplay_loaders(data_dir=cfg.GAMEPLAY_DATA_DIR, batch_size=cfg.GAMEPLAY_BATCH_SIZE,
-                          seed=cfg.DEFAULT_SEED, *, include_log_bet_fraction=True,
+                          seed=cfg.DEFAULT_SEED, *, include_log_bet_fraction=True, feature_kwargs=None,
                           extra_train_sessions=None):
     """Build data loaders using normalization fitted only on training data."""
     session_splits = get_gameplay_session_splits(data_dir, seed)
     if extra_train_sessions is not None:
         session_splits[0].extend(extra_train_sessions)
-    splits = [make_gameplay_examples(split_rows, include_log_bet_fraction=include_log_bet_fraction)
+    splits = [make_gameplay_examples(split_rows, include_log_bet_fraction=include_log_bet_fraction,
+                                     **(feature_kwargs or {}))
               for split_rows in session_splits]
     train_x = splits[0][0]
     mean = train_x.mean(dim=0)

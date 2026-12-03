@@ -9,7 +9,9 @@ from torch import nn
 
 from modelVF import configs as cfg
 from modelVF.pre_training.gameplay_dataset import make_gameplay_loaders
-from modelVF.pre_training.gameplay_features import GAMEPLAY_PAIR_FEATURE_NAMES, LEGACY_GAMEPLAY_PAIR_FEATURE_NAMES
+from modelVF.pre_training.gameplay_features import (
+    GAMEPLAY_PAIR_FEATURE_NAMES, LEGACY_GAMEPLAY_PAIR_FEATURE_NAMES, MINES_GAMEPLAY_PAIR_FEATURE_NAMES,
+)
 from modelVF.pre_training.gameplay_model import GameplayHandoffModel
 from modelVF.pre_training.synthetic_gameplay import make_synthetic_gameplay_sessions
 
@@ -42,20 +44,37 @@ def main():
     parser.add_argument("--extra-training-seed", type=int, default=cfg.GAMEPLAY_EXTRA_TRAIN_SEED)
     parser.add_argument("--extra-training-normal", type=int, default=cfg.GAMEPLAY_EXTRA_TRAIN_NORMAL)
     parser.add_argument("--extra-training-handoffs", type=int, default=cfg.GAMEPLAY_EXTRA_TRAIN_HANDOFFS)
+    parser.add_argument("--mines-features", action="store_true",
+                        help="add the Mines-only signals (exported Mines data only; offline model)")
+    parser.add_argument("--baseline-size", type=int, default=cfg.GAMEPLAY_BASELINE_SIZE)
+    parser.add_argument("--window-size", type=int, default=cfg.GAMEPLAY_WINDOW_SIZE)
     args = parser.parse_args()
     if args.output is None:
         args.output = cfg.GAMEPLAY_LEGACY_CHECKPOINT_PATH if args.legacy_features else cfg.GAMEPLAY_CHECKPOINT_PATH
     if args.epochs <= 0 or args.batch_size <= 0 or args.learning_rate <= 0:
         parser.error("epochs, batch size and learning rate must be positive")
+    if args.mines_features and args.legacy_features:
+        parser.error("--mines-features cannot be combined with --legacy-features")
+    if args.baseline_size <= 0 or args.window_size <= 0:
+        parser.error("window sizes must be positive")
+    experimental = args.mines_features or (args.baseline_size, args.window_size) != (
+        cfg.GAMEPLAY_BASELINE_SIZE, cfg.GAMEPLAY_WINDOW_SIZE)
+    if experimental and args.output.resolve() in (cfg.GAMEPLAY_CHECKPOINT_PATH.resolve(),
+                                                  cfg.GAMEPLAY_LEGACY_CHECKPOINT_PATH.resolve()):
+        parser.error("experimental models must not overwrite the app's gameplay checkpoints; pass --output")
     if args.output.resolve() == cfg.DEFAULT_CHECKPOINT_PATH.resolve():
         parser.error("gameplay training must not overwrite the cursor checkpoint")
-    use_extra = not args.no_extra_training and not args.legacy_features
+    use_extra = not args.no_extra_training and not args.legacy_features and not experimental
     if use_extra and (args.extra_training_seed <= 0 or args.extra_training_normal < 1
                       or args.extra_training_handoffs < 1):
         parser.error("extra training needs a distinct positive seed and positive session counts")
 
     torch.manual_seed(args.seed)
-    feature_names = LEGACY_GAMEPLAY_PAIR_FEATURE_NAMES if args.legacy_features else GAMEPLAY_PAIR_FEATURE_NAMES
+    feature_names = (LEGACY_GAMEPLAY_PAIR_FEATURE_NAMES if args.legacy_features
+                     else MINES_GAMEPLAY_PAIR_FEATURE_NAMES if args.mines_features
+                     else GAMEPLAY_PAIR_FEATURE_NAMES)
+    feature_kwargs = {"baseline_size": args.baseline_size, "window_size": args.window_size,
+                      "include_mines": args.mines_features}
     additional_sessions = None
     if use_extra:
         additional_sessions = make_synthetic_gameplay_sessions(
@@ -64,7 +83,7 @@ def main():
         print(f"Additional synthetic training sessions: {len(additional_sessions)} (seed {args.extra_training_seed})", flush=True)
     train, validation, _test, mean, std = make_gameplay_loaders(
         args.data_dir, args.batch_size, args.seed, include_log_bet_fraction=not args.legacy_features,
-        extra_train_sessions=additional_sessions,
+        feature_kwargs=feature_kwargs, extra_train_sessions=additional_sessions,
     )
     model = GameplayHandoffModel(len(feature_names))
     loss_fn = nn.BCEWithLogitsLoss()
@@ -81,8 +100,8 @@ def main():
                 "model_type": cfg.GAMEPLAY_MODEL_TYPE,
                 "model_state": model.state_dict(),
                 "feature_names": list(feature_names),
-                "baseline_size": cfg.GAMEPLAY_BASELINE_SIZE,
-                "window_size": cfg.GAMEPLAY_WINDOW_SIZE,
+                "baseline_size": args.baseline_size,
+                "window_size": args.window_size,
                 "mean": mean,
                 "std": std,
                 "seed": args.seed,

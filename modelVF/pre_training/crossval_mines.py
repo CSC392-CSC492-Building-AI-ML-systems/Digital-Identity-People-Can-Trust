@@ -41,33 +41,46 @@ CURSOR_GRID = [round(0.5 + 0.05 * i, 2) for i in range(10)] + [0.97, 0.99, 1.01]
 GAMEPLAY_GRID = [round(0.5 + 0.05 * i, 2) for i in range(10)] + [1.01]
 
 
-def run_fold(dataset, workdir, seed, k, fold, log=print):
+def run_fold(dataset, workdir, seed, k, fold, log=print, *, window_size=cfg.GAMEPLAY_WINDOW_SIZE,
+             full_profile=False, mines_features=False, reuse_cursor=False):
     """Train both models without this fold's people, then score them."""
     split = kfold(dataset, seed, k, fold)
     folder = Path(workdir) / f"fold{fold}"
-    export_mines_gameplay(dataset, folder / "gameplay_data", baseline="owner", resplit=split)
-    gameplay_ckpt, cursor_ckpt = folder / "gameplay.pt", folder / "cnn.pt"
-    subprocess.run([sys.executable, "-m", "modelVF.pre_training.train_gameplay",
-                    "--data-dir", str(folder / "gameplay_data"), "--no-extra-training",
-                    "--epochs", "20", "--output", str(gameplay_ckpt)],
-                   check=True, cwd=cfg.PROJECT_ROOT_DIR, capture_output=True,
+    variant = variant_name(window_size, full_profile, mines_features)
+    data_dir = folder / f"gameplay_data{variant}"
+    export_mines_gameplay(dataset, data_dir, baseline="owner", resplit=split,
+                          window_size=window_size, full_profile=full_profile)
+    gameplay_ckpt, cursor_ckpt = folder / f"gameplay{variant}.pt", folder / "cnn.pt"
+    command = [sys.executable, "-m", "modelVF.pre_training.train_gameplay", "--data-dir", str(data_dir),
+               "--no-extra-training", "--epochs", "20", "--output", str(gameplay_ckpt),
+               "--window-size", str(window_size)]
+    if mines_features:
+        command.append("--mines-features")
+    subprocess.run(command, check=True, cwd=cfg.PROJECT_ROOT_DIR, capture_output=True,
                    env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
-    train_cnn(Path(dataset) / "model_pairs", cursor_ckpt, resplit=split, log=lambda _: None)
+    if not (reuse_cursor and cursor_ckpt.exists()):
+        train_cnn(Path(dataset) / "model_pairs", cursor_ckpt, resplit=split, log=lambda _: None)
 
     truth = session_truth(dataset, "validation", split)
     cursor = cursor_session_scores(CursorScorer.from_checkpoint(cursor_ckpt),
                                    Path(dataset) / "model_pairs", "validation", split)
-    scorer = GameplayScorer.from_checkpoint(gameplay_ckpt)
-    sessions = get_gameplay_session_splits(folder / "gameplay_data")[1]
+    scorer = GameplayScorer.from_checkpoint(gameplay_ckpt, allow_experimental=True)
+    sessions = get_gameplay_session_splits(data_dir)[1]
     gameplay = {}
     if sessions:
         for (steps, scores, switch), rows in zip(
-                score_sessions(scorer.score_features, sessions,
-                               include_log_bet_fraction=scorer.include_log_bet_fraction), sessions):
+                score_sessions(scorer.score_features, sessions, **scorer.feature_kwargs()), sessions):
             gameplay[rows[0]["source_session"]] = (list(steps), list(scores), switch)
     log(f"Fold {fold}: {len(truth)} held-out visits, {len(cursor)} scored by cursor, {len(gameplay)} by gameplay")
     return {sid: {"truth": t, "cursor": cursor.get(sid, []), "gameplay": gameplay.get(sid)}
             for sid, t in truth.items()}
+
+
+def variant_name(window_size, full_profile, mines_features):
+    """'' for the original setup, else a short suffix such as '_w4_full_mines'."""
+    parts = ([f"w{window_size}"] if window_size != cfg.GAMEPLAY_WINDOW_SIZE else []) + \
+        (["full"] if full_profile else []) + (["mines"] if mines_features else [])
+    return "".join(f"_{p}" for p in parts)
 
 
 def _first_cursor_alert(windows, minor, handoff, strikes):
@@ -143,17 +156,24 @@ def main():
     parser.add_argument("--seed", type=int, default=11)
     parser.add_argument("--max-false-alarm-rate", type=float, default=0.03)
     parser.add_argument("--reuse", action="store_true", help="re-tune from saved held-out scores, no training")
+    parser.add_argument("--window-size", type=int, default=cfg.GAMEPLAY_WINDOW_SIZE, help="gameplay recent window")
+    parser.add_argument("--full-profile", action="store_true", help="gameplay baseline = all profile bets")
+    parser.add_argument("--mines-features", action="store_true", help="add the Mines-only gameplay signals")
+    parser.add_argument("--reuse-cursor", action="store_true", help="keep each fold's trained CNN if present")
     args = parser.parse_args()
     if args.k < 2:
         parser.error("k must be at least 2")
 
-    saved = args.workdir / "held_out_scores.json"
+    variant = variant_name(args.window_size, args.full_profile, args.mines_features)
+    saved = args.workdir / f"held_out_scores{variant}.json"
     if args.reuse:
         results = json.loads(saved.read_text())
     else:
         results = {}
         for fold in range(args.k):
-            results.update(run_fold(args.dataset, args.workdir, args.seed, args.k, fold))
+            results.update(run_fold(args.dataset, args.workdir, args.seed, args.k, fold,
+                                    window_size=args.window_size, full_profile=args.full_profile,
+                                    mines_features=args.mines_features, reuse_cursor=args.reuse_cursor))
         args.workdir.mkdir(parents=True, exist_ok=True)
         saved.write_text(json.dumps(results))
     rules = tune(results, args.max_false_alarm_rate)
