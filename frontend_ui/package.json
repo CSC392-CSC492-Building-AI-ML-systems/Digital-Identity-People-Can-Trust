@@ -6,7 +6,6 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "test:telemetry": "node --test tests/*.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {

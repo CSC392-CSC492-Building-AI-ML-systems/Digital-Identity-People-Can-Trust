@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import Bomb from 'lucide-react/dist/esm/icons/bomb.mjs';
 import Gem from 'lucide-react/dist/esm/icons/gem.mjs';
@@ -8,7 +8,6 @@ import { Input } from './components/ui/input';
 import { Label } from './components/ui/label';
 import { Slider } from './components/ui/slider';
 import { useTelemetry } from './telemetry/use-telemetry';
-import { useGameplayTelemetry } from './telemetry/use-gameplay-telemetry';
 
 type Round = {
   size: number;
@@ -108,7 +107,6 @@ export function MinesGameScreen() {
   const [betError, setBetError] = useState('');
   const navigate = useNavigate();
   const telemetry = useTelemetry();
-  const gameplayTelemetry = useGameplayTelemetry(telemetry.status === 'active' && telemetry.gameplayShadowAvailable);
   const locked = telemetry.status === 'stopped';
 
   useEffect(() => {
@@ -121,7 +119,7 @@ export function MinesGameScreen() {
   const multiplier = round ? multiplierFor(round.size, round.mines, diamondsFound) : 1;
   const availableBet = !playing && Number(betAmount) > game.balance ? game.balance.toFixed(2) : betAmount;
 
-  function startRound(event: ReactMouseEvent<HTMLElement>) {
+  function startRound() {
     if (locked) return;
     const bet = Number(availableBet);
     if (!Number.isFinite(bet) || bet < 0.01 || bet > game.balance || Math.abs(Math.round(bet * 100) - bet * 100) > 1e-8) {
@@ -130,8 +128,6 @@ export function MinesGameScreen() {
     }
     setBetError('');
     const bombs = createBombs(gridSize, mineCount);
-    const gameplaySample = gameplayTelemetry.recordBet(event, bet, game.balance);
-    if (gameplaySample) telemetry.submitGameplay(gameplaySample);
     setGame((current) => ({
       balance: Math.round((current.balance - bet) * 100) / 100,
       resultOpen: false,
@@ -246,7 +242,7 @@ export function MinesGameScreen() {
                 {diamondsFound > 0 ? `Cash Out ${money(round.bet * multiplier)}` : 'Reveal a diamond to cash out'}
               </Button>
             ) : (
-              <Button type="button" variant="secondary" size="lg" disabled={locked || game.balance < 0.01} data-gameplay-bet="main" onClick={startRound} className="h-11 w-full cursor-pointer text-base">
+              <Button type="button" variant="secondary" size="lg" disabled={locked || game.balance < 0.01} onClick={startRound} className="h-11 w-full cursor-pointer text-base">
                 {round ? 'Play Again' : 'Place Bet'}
               </Button>
             )}
@@ -303,9 +299,9 @@ export function MinesGameScreen() {
             <DialogClose render={<Button variant="outline" size="lg" className="h-10 flex-1 cursor-pointer border-[#d9d0e8] bg-transparent text-[#24124f] hover:bg-[#f0ebfa]" />}>
               View board
             </DialogClose>
-            <Button type="button" size="lg" disabled={locked || game.balance < 0.01} data-gameplay-bet="dialog" className="h-10 flex-1 cursor-pointer bg-[#4c2c9e] text-white hover:bg-[#3d2284]" onClick={(event) => {
+            <Button type="button" size="lg" disabled={locked || game.balance < 0.01} className="h-10 flex-1 cursor-pointer bg-[#4c2c9e] text-white hover:bg-[#3d2284]" onClick={() => {
               setGame((current) => ({ ...current, resultOpen: false }));
-              startRound(event);
+              startRound();
             }}>
               Play Again
             </Button>

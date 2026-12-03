@@ -6,12 +6,9 @@
  * sequential TelemetryClient, and ends the session on unmount or pagehide.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { endTelemetrySession, startTelemetrySession, TelemetryClient, type TelemetrySession } from './client';
 import { nextSample, SAMPLE_INTERVAL_MS, type Point } from './sampler';
-import { GameplayShadowClient, type GameplayShadowResult } from './gameplay-client';
-import type { GameplayFeatureSample } from './gameplay-telemetry';
-import { importHmacKey, signGameplayPayload } from './signing';
 
 export type TelemetryStatus = 'starting' | 'active' | 'stopped' | 'unverified';
 export type TelemetryState = { status: TelemetryStatus; reason: string };
@@ -22,11 +19,8 @@ export const VERIFICATION_STORAGE_KEY = 'safebet-verification-session';
 const START_FAILED_REASON = 'Could not start monitoring. Is python app.py running?';
 const PAGE_HIDDEN_REASON = 'Session ended because the page was closed. Reload to keep playing.';
 
-export function useTelemetry() {
+export function useTelemetry(): TelemetryState {
     const [state, setState] = useState<TelemetryState>({ status: 'starting', reason: '' });
-    const [gameplayShadowAvailable, setGameplayShadowAvailable] = useState(false);
-    const [gameplayResult, setGameplayResult] = useState<GameplayShadowResult | null>(null);
-    const gameplayClient = useRef<GameplayShadowClient | null>(null);
 
     useEffect(() => {
         let cancelled = false;
@@ -44,8 +38,6 @@ export function useTelemetry() {
             window.removeEventListener('mousemove', onMouseMove);
             if (timer !== undefined) window.clearInterval(timer);
             timer = undefined;
-            gameplayClient.current?.close();
-            gameplayClient.current = null;
         };
 
         const cleanup = () => {
@@ -63,8 +55,6 @@ export function useTelemetry() {
         // restored from the back/forward cache can't be played unmonitored.
         function onPageHide() {
             cleanup();
-            setGameplayShadowAvailable(false);
-            setGameplayResult(null);
             setState({ status: 'stopped', reason: PAGE_HIDDEN_REASON });
         }
 
@@ -93,20 +83,8 @@ export function useTelemetry() {
                     // Points still queued after cleanup get 401 once the session ends; ignore those.
                     if (cancelled) return;
                     stopSampling();
-                    setGameplayShadowAvailable(false);
-                    setGameplayResult(null);
                     setState({ status: 'stopped', reason });
                 });
-
-                if (started.gameplayShadow) {
-                    const key = importHmacKey(started.hmacSecret);
-                    gameplayClient.current = new GameplayShadowClient(
-                        started.userId,
-                        payload => signGameplayPayload(key, started.userId, payload),
-                        result => { if (!cancelled) setGameplayResult(result); },
-                    );
-                    setGameplayShadowAvailable(true);
-                }
 
                 window.addEventListener('mousemove', onMouseMove);
                 timer = window.setInterval(() => {
@@ -130,8 +108,5 @@ export function useTelemetry() {
         return cleanup;
     }, []);
 
-    return {
-        ...state, gameplayShadowAvailable, gameplayResult,
-        submitGameplay: (sample: GameplayFeatureSample) => gameplayClient.current?.enqueue(sample),
-    };
+    return state;
 }
