@@ -1,0 +1,362 @@
+{
+  "counts": {
+    "train": 929,
+    "validation": 136,
+    "test": 254
+  },
+  "skipped_boundaries": [
+    {
+      "session_id": "persona_001_session_10",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_002_session_08",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_002_session_14",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_003_session_10",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_005_session_14",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_005_session_15",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_006_session_09",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_009_session_08",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_011_session_09",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_011_session_10",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_013_session_12",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_014_session_04",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_014_session_12",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_015_session_14",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_016_session_05",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_016_session_14",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_021_session_12",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_021_session_13",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_022_session_05",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_022_session_09",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_022_session_10",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_022_session_15",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_023_session_11",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_024_session_11",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_024_session_15",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_025_session_08",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_025_session_09",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_025_session_11",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_026_session_13",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_030_session_10",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_030_session_11",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_034_session_06",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_034_session_11",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_034_session_12",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_038_session_08",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_038_session_09",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_038_session_10",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_038_session_11",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_038_session_12",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_040_session_08",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_044_session_05",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_046_session_06",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_046_session_07",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_050_session_02",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_050_session_04",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_050_session_07",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_050_session_08",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_050_session_09",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_051_session_08",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_051_session_12",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_051_session_13",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_052_session_13",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_052_session_15",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_054_session_12",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_056_session_11",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_058_session_11",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_064_session_12",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_068_session_10",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_069_session_07",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_071_session_02",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_071_session_05",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_071_session_06",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_076_session_12",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_076_session_13",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_077_session_11",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_078_session_13",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_079_session_08",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_082_session_11",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_082_session_12",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_083_session_13",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_083_session_14",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_086_session_06",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_089_session_05",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_093_session_10",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_097_session_06",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_097_session_07",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_097_session_12",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_098_session_10",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_098_session_11",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_099_session_13",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    },
+    {
+      "session_id": "persona_100_session_12",
+      "reason": "no_full_window_for_preceding_final_or_current_initial_actor"
+    }
+  ],
+  "sample_interval_ms": 150,
+  "window_size": 16,
+  "stride": 4,
+  "features": [
+    "velocity_px_ms",
+    "acceleration_px_ms2",
+    "jerk_px_ms3",
+    "angle_radians",
+    "log1p_capped_dt_ms"
+  ],
+  "predictor_fields": [
+    "baseline_features",
+    "features"
+  ],
+  "excluded_session_fields": [
+    "previous_session_gap_ms",
+    "visit_gap_hours",
+    "preferred_hour",
+    "started_at",
+    "recorded_at",
+    "account_persona_id",
+    "actor_persona_id",
+    "handoff_mode",
+    "visit_index",
+    "baseline"
+  ],
+  "target_policy": "boundary_pairs compare last pure window of preceding final actor with first pure window of current initial actor. Their operator_changed label compares those two identities, including returns to the account holder.",
+  "normalization": "No fitted standardization; fit feature means/stds from training pairs only.",
+  "split_policy": "Preserve supplied persona splits and reject any account/operator crossing splits."
+}
