@@ -12,7 +12,8 @@ group, so people cannot simply be moved. This helper:
 3. never changes the test split.
 
 Every tool that takes ``--resplit-seed`` calls :func:`resplit` with the same
-arguments and gets the same answer.
+arguments and gets the same answer. :func:`kfold` builds the cross-validation
+splits used by ``crossval_mines``.
 """
 
 import json
@@ -37,6 +38,31 @@ def resplit(dataset_dir, seed, move=DEFAULT_MOVE):
         for person in rng.sample(candidates, size):
             split_of[person] = "validation"
 
+    return _finish(dataset, personas, split_of, {"seed": seed, "move": move})
+
+
+def kfold(dataset_dir, seed, k, fold):
+    """Cross-validation split: the non-test people go into ``k`` groups (each half
+    under 19, half 19+, fixed ``seed``); group ``fold`` is validation and the rest
+    train. Test is unchanged and crossing handoff sessions are dropped, as above.
+    """
+    if not 0 <= fold < k:
+        raise ValueError("fold must be between 0 and k - 1")
+    dataset = Path(dataset_dir)
+    personas = json.loads((dataset / "personas.json").read_text())
+    split_of = {p["persona_id"]: p["split"] for p in personas}
+    rng = random.Random(seed)
+    for group in ("under_19", "19_plus"):
+        people = sorted(p["persona_id"] for p in personas
+                        if p["split"] != "test" and p["age_group"] == group)
+        rng.shuffle(people)
+        for index, person in enumerate(people):
+            split_of[person] = "validation" if index % k == fold else "train"
+    return _finish(dataset, personas, split_of, {"seed": seed, "move": None, "k": k, "fold": fold})
+
+
+def _finish(dataset, personas, split_of, info):
+    """Drop handoff sessions that link two splits and check test is unchanged."""
     dropped = set()
     with open(dataset / "session_labels.jsonl", encoding="utf-8") as file:
         for line in file:
@@ -46,7 +72,6 @@ def resplit(dataset_dir, seed, move=DEFAULT_MOVE):
             other = label.get("replacement_persona_id")
             if other and split_of[other] != split_of[label["account_persona_id"]]:
                 dropped.add(label["session_id"])
-    if any(split_of[p["persona_id"]] == "test" != p["split"] or p["split"] == "test" != split_of[p["persona_id"]]
-           for p in personas):
+    if any((split_of[p["persona_id"]] == "test") != (p["split"] == "test") for p in personas):
         raise AssertionError("test split changed")
-    return {"split_of": split_of, "dropped": dropped, "seed": seed, "move": move}
+    return {"split_of": split_of, "dropped": dropped, **info}

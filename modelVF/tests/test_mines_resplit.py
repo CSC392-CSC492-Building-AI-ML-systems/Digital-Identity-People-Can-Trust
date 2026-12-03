@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from modelVF.pre_training.mines_resplit import resplit
+from modelVF.pre_training.mines_resplit import kfold, resplit
 
 
 def make_dataset(root):
@@ -44,6 +44,18 @@ class ResplitTest(unittest.TestCase):
                 crosses = bool(other) and split_of[other] != split_of[label["account_persona_id"]]
                 self.assertEqual(label["session_id"] in result["dropped"], crosses)
             self.assertEqual(resplit(root, seed=3, move=2)["split_of"], split_of)
+
+    def test_every_non_test_person_is_held_out_exactly_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            make_dataset(Path(tmp))
+            held_out = []
+            for fold in range(3):
+                split_of = kfold(tmp, seed=5, k=3, fold=fold)["split_of"]
+                self.assertEqual((split_of["te_adult"], split_of["te_minor"]), ("test", "test"))
+                held_out += [p for p, s in split_of.items() if s == "validation"]
+            self.assertEqual(sorted(held_out), sorted(p for p in split_of if not p.startswith("te_")))
+            with self.assertRaises(ValueError):
+                kfold(tmp, seed=5, k=3, fold=3)
 
     def test_refuses_to_move_more_people_than_exist(self):
         with tempfile.TemporaryDirectory() as tmp:
