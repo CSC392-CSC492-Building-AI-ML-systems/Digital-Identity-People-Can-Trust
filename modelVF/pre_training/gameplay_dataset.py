@@ -11,6 +11,8 @@ from torch.utils.data import DataLoader, TensorDataset
 from modelVF import configs as cfg
 from modelVF.pre_training.gameplay_features import make_gameplay_features
 
+_SPLIT_INDEX = {"train": 0, "validation": 1, "test": 2}
+
 
 def load_gameplay_sessions(path):
     """Group actions by session ID, in the original numeric session/step order."""
@@ -32,6 +34,11 @@ def get_gameplay_session_splits(data_dir=cfg.GAMEPLAY_DATA_DIR, seed=cfg.DEFAULT
     splits = [[], [], []]
     for filename in ("sessions.csv", "handoff_sessions.csv"):
         sessions = load_gameplay_sessions(data_dir / filename)
+        if sessions and all(rows[0].get("split") in _SPLIT_INDEX for rows in sessions):
+            # Exported Mines data carries persona-disjoint splits; keep them.
+            for rows in sessions:
+                splits[_SPLIT_INDEX[rows[0]["split"]]].append(rows)
+            continue
         rng.shuffle(sessions)
         train_end = int(len(sessions) * cfg.TRAIN_SPLIT_RATIO)
         val_end = int(len(sessions) * cfg.VAL_SPLIT_RATIO)
