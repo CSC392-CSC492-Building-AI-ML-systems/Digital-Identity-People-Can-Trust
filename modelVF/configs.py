@@ -15,7 +15,7 @@ INFERENCE_DIR = MODEL_VF_DIR / "inference"
 FEDERATED_DIR = MODEL_VF_DIR / "federated_learning"
 PRETRAINING_LOGS_DIR = MODEL_VF_DIR / "pre_training_logs"
 
-# Dataset folder located at <project_root>/the-attentive-cursor-dataset-master
+# TACD settings: the TACD pipeline and dataset are archived in "old code/tacd".
 TACD_DATASET_DIRNAME = "the-attentive-cursor-dataset-master"
 DEFAULT_TACD_DIR = PROJECT_ROOT_DIR / TACD_DATASET_DIRNAME
 TACD_LOGS_SUBDIR = "logs"
@@ -27,7 +27,7 @@ TACD_GROUNDTRUTH_PATH = DEFAULT_TACD_DIR / TACD_GROUNDTRUTH_FILENAME
 TACD_CSV_EXTENSION = ".csv"
 TACD_XML_EXTENSION = ".xml"
 
-# Output of the original TACD pretraining pipeline (train.py / run_all_pretraining.py).
+# Output of the archived TACD pipeline ("old code/tacd"); train_mines_cnn refuses to write here.
 DEFAULT_CHECKPOINT_PATH = MODEL_VF_DIR / "network_model.pt"
 # Live cursor CNN used by the app and the FL server: same architecture, trained on the
 # Mines repeat-visit data with train_mines_cnn.py (--resplit-seed 7).

@@ -44,7 +44,7 @@ def load_model(path=cfg.CURSOR_CHECKPOINT_PATH):
     if not ckpt_path.exists():
         warnings.warn(
             f"No checkpoint at {ckpt_path}; using an untrained model. "
-            "Run modelVF/pre_training/run_all_pretraining.py first.",
+            "Train it with python -m modelVF.pre_training.train_mines_cnn first.",
             RuntimeWarning,
         )
         model.eval()
