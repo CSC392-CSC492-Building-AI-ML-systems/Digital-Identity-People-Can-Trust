@@ -1,0 +1,81 @@
+{
+  "schema_version": 3,
+  "generator_version": "3.0.0",
+  "synthetic": true,
+  "source": "ghost-cursor-browser-recording",
+  "complete": true,
+  "status": "ready",
+  "last_error": null,
+  "options": {
+    "out": "output/dataset-longitudinal",
+    "seed": 393,
+    "accounts": 100,
+    "sessions": 15,
+    "baseline": 3,
+    "minRounds": 1,
+    "maxRounds": 50,
+    "distribution": "short-heavy",
+    "sampleMs": 20,
+    "workers": 4,
+    "url": "http://127.0.0.1:5173",
+    "executable": "/usr/bin/firefox",
+    "browser": "firefox",
+    "start": "2026-01-01T00:00:00Z",
+    "resume": true,
+    "headed": false,
+    "planOnly": false,
+    "ageEffects": "scenario",
+    "siteDir": "../frontend_ui/dist",
+    "limit": 100
+  },
+  "plan_digest": "6cb3660f3d5e8498bccd26f54635ca4dd0a4f21dd4c3f5e2b0d47fe2c1e4d88f",
+  "recorder_digest": "1ed298bb47e115a5a2f02af0b8002d33d0e15452fe352b31e456ec8b82e483a9",
+  "planned_sessions": 1500,
+  "planned_rounds": 12292,
+  "counts": {
+    "personas": 100,
+    "accounts_generated": 100,
+    "sessions": 1500,
+    "rounds": 12292,
+    "samples": 8510735,
+    "actions": 708060,
+    "no_handoff": 700,
+    "same_age_group": 400,
+    "cross_age_group": 400,
+    "selection_trials": 34183,
+    "misclick_trials": 3736,
+    "session_start": 400,
+    "between_rounds": 179,
+    "mid_round": 221,
+    "boundary_operator_changes": 896
+  },
+  "recording_scope": "Actual Mines board, game controls and result dialog only. Browser mouse/key/input events and visible snapshots.",
+  "pause_policy": "Shared ordinary/rest pauses in every scenario. No extra wait at handoff. Pause draws never inspect age or handoff labels.",
+  "round_count_policy": "Age/scenario-independent per-person bounded geometric lengths (or explicitly selected uniform). Simulation assumption, not gambling research.",
+  "age_feature_policy": {
+    "excluded": [
+      "previous_session_gap_ms",
+      "visit_gap_hours",
+      "preferred_hour",
+      "started_at",
+      "recorded_at",
+      "handoff_mode",
+      "pause_kind",
+      "persona_id"
+    ]
+  },
+  "clocks": "Measured browser performance.now() within each visit; simulated UTC calendar/gaps between visits.",
+  "labels": "operator_changed compares current actor to enrolled account holder. boundary_operator_changed compares consecutive sessions. They are distinct targets.",
+  "references": [
+    "https://pmc.ncbi.nlm.nih.gov/articles/PMC11368930/",
+    "https://github.com/Xetera/ghost-cursor"
+  ],
+  "assumptions": [
+    "Synthetic persona age tendencies do not establish real human age-prediction accuracy.",
+    "Short-heavy bounded lengths are an explicit simulation design, not a measured Mines session distribution.",
+    "The quoted casino study does not measure Mines rounds. Labels never enter kinematic predictors.",
+    "First three visits enroll the account holder. Later actors stay within the same persona-disjoint split.",
+    "One-round between-round scenarios become mid-round without length resampling; the fallback is recorded in plan.json.",
+    "Browser scheduling and random game outcomes mean exact event streams are not seed-reproducible."
+  ]
+}

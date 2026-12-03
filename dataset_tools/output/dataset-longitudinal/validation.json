@@ -1,0 +1,13 @@
+{
+  "valid": true,
+  "personas": 100,
+  "accounts_generated": 100,
+  "sessions": 1500,
+  "samples": 8510735,
+  "actions": 708060,
+  "no_handoff": 700,
+  "same_age_group": 400,
+  "cross_age_group": 400,
+  "selection_trials": 34183,
+  "misclick_trials": 3736
+}

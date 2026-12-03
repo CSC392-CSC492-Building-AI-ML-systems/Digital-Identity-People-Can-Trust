@@ -1,0 +1,12 @@
+{"event":"operator_start","t_ms":0,"actor_persona_id":"persona_055","under_19":false,"operator_changed":true}
+{"event":"selection_trial","t_ms":13605,"intended_target":"tile_13","misclick":false}
+{"event":"selection_trial","t_ms":16060,"intended_target":"tile_20","misclick":false}
+{"event":"selection_trial","t_ms":31174,"intended_target":"tile_12","misclick":false}
+{"event":"selection_trial","t_ms":34527,"intended_target":"tile_1","misclick":false}
+{"event":"selection_trial","t_ms":38009,"intended_target":"tile_24","misclick":false}
+{"event":"selection_trial","t_ms":53348,"intended_target":"tile_6","misclick":true}
+{"event":"selection_trial","t_ms":54340,"intended_target":"tile_6","misclick":false}
+{"event":"selection_trial","t_ms":58172,"intended_target":"tile_8","misclick":false}
+{"event":"selection_trial","t_ms":74835,"intended_target":"tile_6","misclick":false}
+{"event":"selection_trial","t_ms":88998,"intended_target":"tile_9","misclick":false}
+{"event":"selection_trial","t_ms":102775,"intended_target":"tile_14","misclick":false}
