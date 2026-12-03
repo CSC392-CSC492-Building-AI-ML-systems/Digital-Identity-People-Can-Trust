@@ -153,7 +153,7 @@ class FederatedAggregator:
 
     def __init__(
         self,
-        checkpoint_path: Path = cfg.DEFAULT_CHECKPOINT_PATH,
+        checkpoint_path: Path = cfg.CURSOR_CHECKPOINT_PATH,
         aggregation_round_size: int = cfg.FL_AGGREGATION_ROUND_SIZE,
     ):
         self.checkpoint_path = Path(checkpoint_path)

@@ -13,7 +13,7 @@ group, so people cannot simply be moved. This helper:
 
 Every tool that takes ``--resplit-seed`` calls :func:`resplit` with the same
 arguments and gets the same answer. :func:`kfold` builds the cross-validation
-splits used by ``crossval_mines``.
+splits used by ``crossval_mines`` (now in ``old code/legacy``).
 """
 
 import json

@@ -97,7 +97,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--pairs-dir", type=Path,
                         default=cfg.PROJECT_ROOT_DIR / "dataset_tools/output/dataset-longitudinal/model_pairs")
-    parser.add_argument("--output", type=Path, default=cfg.MODEL_VF_DIR / "network_model_mines_owner.pt")
+    parser.add_argument("--output", type=Path, default=cfg.CURSOR_CHECKPOINT_PATH)
     parser.add_argument("--epochs", type=int, default=30)
     parser.add_argument("--patience", type=int, default=3)
     parser.add_argument("--seed", type=int, default=cfg.DEFAULT_SEED)

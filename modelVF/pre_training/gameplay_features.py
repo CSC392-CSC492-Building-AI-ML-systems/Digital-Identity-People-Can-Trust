@@ -167,7 +167,7 @@ def make_gameplay_features(
     step, not future actions or the dataset's age/handoff labels.
 
     If the rows carry a ``baseline_rows`` value (an owner profile written by
-    ``mines_gameplay_export --full-profile``), the first that many rows are the
+    ``mines_gameplay_export --full-profile``, now in ``old code/legacy``), the first that many rows are the
     baseline, whatever ``baseline_size`` says, and windows are scored from the
     first row after the profile onwards.
     """

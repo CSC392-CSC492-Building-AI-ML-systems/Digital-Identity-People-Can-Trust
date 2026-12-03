@@ -15,8 +15,10 @@ Run from the repository root with the project Python environment activated:
 python -m modelVF.pre_training.train_gameplay
 python -m modelVF.pre_training.evaluate_gameplay --split validation --synthetic-seed 102 --sweep --max-normal-alerts 30 --max-pre-alerts 2
 python -m modelVF.pre_training.evaluate_gameplay --split test --synthetic-seed 103
-python -m modelVF.pre_training.evaluate_combined --split test --threshold 0.65
 ```
+
+The combined cursor + gameplay evaluation (`evaluate_combined.py`) is archived in
+`old code/legacy/pre_training/`.
 
 Gameplay training requires the original synthetic `sessions.csv` and
 `handoff_sessions.csv` under `machine_learning/data/`, or an explicit

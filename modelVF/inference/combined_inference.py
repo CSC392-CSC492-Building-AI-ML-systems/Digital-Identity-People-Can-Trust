@@ -24,7 +24,7 @@ class CursorScorer:
         self.std = std
 
     @classmethod
-    def from_checkpoint(cls, path=cfg.DEFAULT_CHECKPOINT_PATH):
+    def from_checkpoint(cls, path=cfg.CURSOR_CHECKPOINT_PATH):
         checkpoint = torch.load(Path(path), map_location="cpu", weights_only=True)
         if checkpoint.get("model_type") != cfg.MODEL_TYPE_NAME:
             raise ValueError("Incompatible cursor checkpoint")

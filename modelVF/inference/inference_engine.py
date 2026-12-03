@@ -27,7 +27,7 @@ from federated_dp import (
 )
 
 
-def load_model(path=cfg.DEFAULT_CHECKPOINT_PATH):
+def load_model(path=cfg.CURSOR_CHECKPOINT_PATH):
     """Load model weights and feature scaling vectors from a local checkpoint.
 
     :param path: Path to the ``.pt`` checkpoint file.

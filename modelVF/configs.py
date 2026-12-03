@@ -28,7 +28,11 @@ TACD_GROUNDTRUTH_PATH = DEFAULT_TACD_DIR / TACD_GROUNDTRUTH_FILENAME
 TACD_CSV_EXTENSION = ".csv"
 TACD_XML_EXTENSION = ".xml"
 
+# Output of the original TACD pretraining pipeline (train.py / run_all_pretraining.py).
 DEFAULT_CHECKPOINT_PATH = MODEL_VF_DIR / "network_model.pt"
+# Live cursor CNN used by the app and the FL server: same architecture, trained on the
+# Mines repeat-visit data with train_mines_cnn.py (--resplit-seed 7).
+CURSOR_CHECKPOINT_PATH = MODEL_VF_DIR / "network_model_mines_owner.pt"
 MODEL_TYPE_NAME = "dual_1d_cnn"
 
 # --- Pretraining Log File Paths ---
@@ -149,10 +153,19 @@ DEFAULT_EVAL_THRESHOLD = 0.65
 DEFAULT_EVAL_SPLIT = "test"
 
 # --- Live Inference, Drift Adaptation & Alert Policy ---
-MINOR_ALERT_THRESHOLD = 0.65
-HANDOFF_ALERT_THRESHOLD = 0.70
-MAX_ALERT_STRIKES = 2
+# Tuned for CURSOR_CHECKPOINT_PATH by cross-validation on the Mines data (old code/legacy/crossval_mines,
+# adult false-alarm budget 3%). The TACD model used 0.65 / 0.70 / 2.
+MINOR_ALERT_THRESHOLD = 0.85
+HANDOFF_ALERT_THRESHOLD = 0.85
+MAX_ALERT_STRIKES = 3
 BASELINE_EMA_ALPHA = 0.05
+
+# --- Owner-profile handoff detector (modelVF/inference/owner_profile.py) ---
+# Alert threshold on the session score, calibrated by evaluate_owner_profile on the
+# cross-validation folds at a 2% adult false-alarm budget.
+OWNER_ALERT_THRESHOLD = 5.2887922661907565
+# "Other players" profiles (no identities), built by build_owner_population.py.
+OWNER_POPULATION_PATH = MODEL_VF_DIR / "owner_population.json"
 DP_FLUSH_WINDOW_INTERVAL = 4
 
 # --- Local Differential Privacy (DP-SGD) ---

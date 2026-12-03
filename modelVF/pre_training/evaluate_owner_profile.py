@@ -10,89 +10,60 @@ for splitting and evaluation, never as model inputs.
 
 import argparse
 from collections import defaultdict
+import gzip
 import json
 import math
 from pathlib import Path
 
 import numpy as np
 
-from modelVF.pre_training.evaluate_combined_mines import session_truth
-from modelVF.pre_training.mines_gameplay_export import _read_jsonl
+from modelVF.inference.owner_profile import (  # shared with live inference
+    build_profile, comparison_channels, evidence_stream, observations,
+)
 from modelVF.pre_training.mines_resplit import kfold, resplit
 
-
-def observations(events):
-    """Yield measurements as they become available, resetting state at each visit."""
-    pressed = last_release = None
-    for event in events:
-        kind, time = event["event"], event["t_ms"]
-        target = event.get("target") or ""
-        if kind == "pointerdown":
-            pressed = (target, time)
-            if last_release is not None and time > last_release:
-                context = "tile" if target.startswith("tile_") else target
-                if context in ("tile", "bet-amount", "place-bet", "cash-out", "play-again"):
-                    yield time, "approach_" + context, math.log(time - last_release)
-        elif kind == "pointerup":
-            if pressed and pressed[0] == target and time > pressed[1]:
-                yield time, "hold", math.log(time - pressed[1])
-            pressed = None
-            last_release = time
-        elif kind == "round_started":
-            balance, wager = event.get("balance_before", 0), event.get("bet", 0)
-            if 0 < wager <= balance:
-                yield time, "wager", math.log(wager / balance)
+enrollment_profile = build_profile  # name used by the tests and older notes
 
 
-def enrollment_profile(visits):
-    """Median and robust spread for each observable, using enrollment only."""
-    samples = defaultdict(list)
-    for visit in visits:
-        for _, channel, value in visit:
-            samples[channel].append(value)
-    profile = {}
-    for channel, values in samples.items():
-        center = np.median(values)
-        deviation = 1.4826 * np.median(np.abs(np.asarray(values) - center))
-        profile[channel] = (float(center), float(deviation), len(values))
-    return profile
+def _read_jsonl(path):
+    path = Path(path)
+    if not path.exists() and Path(f"{path}.gz").exists():
+        path = Path(f"{path}.gz")
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rt", encoding="utf-8") as file:
+        return [json.loads(line) for line in file if line.strip()]
 
 
-def comparison_channels(owner, alternatives):
-    """Shrink sparse profiles toward the training population in log units."""
-    channels = {}
-    for key in owner:
-        observed = [p[key] for p in alternatives if key in p]
-        if not observed:
+def _jsonl(path):
+    with open(path, encoding="utf-8") as file:
+        return [json.loads(line) for line in file if line.strip()]
+
+
+def session_truth(dataset, split, resplit=None):
+    """Ground truth for each later visit in ``split`` (regrouped by ``resplit`` if given)."""
+    dataset = Path(dataset)
+    ages = {p["persona_id"]: p["age_group"] == "under_19"
+            for p in json.loads((dataset / "personas.json").read_text())}
+    labels = {row["session_id"]: row for row in _jsonl(dataset / "session_labels.jsonl")}
+    truth = {}
+    for session in _jsonl(dataset / "sessions.jsonl"):
+        if resplit is not None:
+            if session["session_id"] in resplit["dropped"]:
+                continue
+            session["split"] = resplit["split_of"][session["account_persona_id"]]
+        if session["split"] != split or session.get("baseline"):
             continue
-        center = np.median([m for m, _, _ in observed])
-        spread = max(.10, np.median([s for _, s, _ in observed]))
-        means, scales = [], []
-        for profile in [owner, *alternatives]:
-            m, s, n = profile.get(key, (center, spread, 0))
-            weight = n / (n + 5)
-            means.append(weight * m + (1 - weight) * center)
-            scales.append(max(.65 * spread, weight * s + (1 - weight) * spread))
-        channels[key] = np.asarray(means), np.asarray(scales)
-    return channels
-
-
-def evidence_stream(visit, channels):
-    """Positive evidence means another player's profile better explains recent actions."""
-    evidence = None
-    for time, channel, value in visit:
-        if channel not in channels:
-            continue
-        means, scales = channels[channel]
-        # Student-t with 4 degrees of freedom limits the effect of an isolated pause.
-        log_density = -np.log(scales) - 2.5 * np.log1p(((value - means) / scales) ** 2 / 4)
-        advantage = np.clip(log_density[1:] - log_density[0], -3, 3)
-        if evidence is None:
-            evidence = np.zeros_like(advantage)
-        evidence = np.maximum(0, .95 * evidence + advantage - .10)
-        # Marginalize over candidate operators. Only the owner match is reported.
-        score = np.logaddexp.reduce(evidence) - math.log(len(evidence))
-        yield time, float(score)
+        label = labels[session["session_id"]]
+        owner_minor = bool(label["account_under_19"])
+        new = label.get("replacement_persona_id")
+        truth[session["session_id"]] = {
+            "handoff": bool(label["handoff"]),
+            "handoff_ms": label.get("handoff_ms") or 0,
+            "owner_minor": owner_minor,
+            "new_minor": ages[new] if new else owner_minor,
+            "mode": label.get("handoff_mode", "none"),
+        }
+    return truth
 
 
 def score_split(dataset, split, name, sessions, visits, profiles):

@@ -116,7 +116,7 @@ console.log(JSON.stringify({gameplay,cursor}));
                      misclick=int(i % 13 == 0)) for i in range(1, 71)]
         expected = make_gameplay_features(rows)
         actual_gameplay = CombinedScorer.from_checkpoints(gameplay_path=cfg.GAMEPLAY_CHECKPOINT_PATH)
-        original_hash = hashlib.sha256(cfg.DEFAULT_CHECKPOINT_PATH.read_bytes()).hexdigest()
+        original_hash = hashlib.sha256(cfg.CURSOR_CHECKPOINT_PATH.read_bytes()).hexdigest()
         cursor_traces = []
 
         with tempfile.TemporaryDirectory() as directory:
@@ -124,7 +124,7 @@ console.log(JSON.stringify({gameplay,cursor}));
                 # Separate FL checkpoint for each identical cursor run; never
                 # mutate the repository's trained model during a test.
                 path = Path(directory) / f'cursor-{enabled}.pt'
-                shutil.copy2(cfg.DEFAULT_CHECKPOINT_PATH, path)
+                shutil.copy2(cfg.CURSOR_CHECKPOINT_PATH, path)
                 aggregator = fl_server.FederatedAggregator(checkpoint_path=path, aggregation_round_size=1)
                 fl_client = fl_server.fl_app.test_client()
                 model, mean, std = inference_engine.load_model(path)
@@ -183,7 +183,7 @@ console.log(JSON.stringify({gameplay,cursor}));
             # Exercise the original DP/FedAvg submission and checkpoint save
             # independently if the cursor fixture itself ended before a flush.
             path = Path(directory) / 'federated-round.pt'
-            shutil.copy2(cfg.DEFAULT_CHECKPOINT_PATH, path)
+            shutil.copy2(cfg.CURSOR_CHECKPOINT_PATH, path)
             aggregator = fl_server.FederatedAggregator(checkpoint_path=path, aggregation_round_size=1)
             before = aggregator.round_number
             model, mean, std = inference_engine.load_model(path)
@@ -200,7 +200,7 @@ console.log(JSON.stringify({gameplay,cursor}));
             self.assertEqual(torch.load(path, weights_only=True)['fl_round'], before + 1)
 
         self.assertEqual(cursor_traces[0], cursor_traces[1], 'Optional gameplay scoring changed cursor decisions')
-        self.assertEqual(hashlib.sha256(cfg.DEFAULT_CHECKPOINT_PATH.read_bytes()).hexdigest(), original_hash)
+        self.assertEqual(hashlib.sha256(cfg.CURSOR_CHECKPOINT_PATH.read_bytes()).hexdigest(), original_hash)
 
 
 if __name__ == '__main__':

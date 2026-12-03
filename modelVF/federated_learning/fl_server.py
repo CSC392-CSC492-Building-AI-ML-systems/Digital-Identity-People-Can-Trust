@@ -19,7 +19,7 @@ from federated_dp import FederatedAggregator, deserialize_tensor_dict
 
 fl_app = Flask(__name__)
 AGGREGATOR = FederatedAggregator(
-    checkpoint_path=cfg.DEFAULT_CHECKPOINT_PATH,
+    checkpoint_path=cfg.CURSOR_CHECKPOINT_PATH,
     aggregation_round_size=cfg.FL_AGGREGATION_ROUND_SIZE,
 )
 
