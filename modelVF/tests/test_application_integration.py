@@ -151,7 +151,10 @@ console.log(JSON.stringify(points.map(p=>({...p,user_id:session.user_id,signatur
                 result = inference_engine.push_dp_delta_to_fl_server({'dp_weight_delta': delta, 'dp_window_count': 1, 'alert_strikes': 0})
             self.assertEqual(result['status'], 'aggregated_new_global_model')
             self.assertEqual(aggregator.round_number, before + 1)
-            self.assertEqual(torch.load(path, weights_only=True)['fl_round'], before + 1)
+            # Federated rounds go to a separate checkpoint; the pretrained one is left as is.
+            self.assertNotEqual(aggregator.checkpoint_path, path)
+            self.assertEqual(torch.load(aggregator.checkpoint_path, weights_only=True)['fl_round'], before + 1)
+            self.assertEqual(torch.load(path, weights_only=True).get('fl_round', 0), before)
 
         self.assertEqual(hashlib.sha256(cfg.CURSOR_CHECKPOINT_PATH.read_bytes()).hexdigest(), original_hash)
 
