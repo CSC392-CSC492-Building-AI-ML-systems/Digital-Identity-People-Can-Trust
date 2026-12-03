@@ -54,6 +54,7 @@ from collections import Counter
 from pathlib import Path
 
 from modelVF import configs as cfg
+from modelVF.pre_training.mines_resplit import DEFAULT_MOVE, resplit
 
 BET_TARGETS = frozenset({"place-bet", "play-again"})
 BASELINE_MODES = ("visit", "owner")
@@ -188,8 +189,12 @@ def _valid_rounds(dataset, session, skipped):
 
 def export_mines_gameplay(dataset_dir, out_dir, baseline="visit",
                           baseline_size=cfg.GAMEPLAY_BASELINE_SIZE,
-                          window_size=cfg.GAMEPLAY_WINDOW_SIZE):
-    """Write ``sessions.csv`` and ``handoff_sessions.csv``; return a summary."""
+                          window_size=cfg.GAMEPLAY_WINDOW_SIZE, resplit=None):
+    """Write ``sessions.csv`` and ``handoff_sessions.csv``; return a summary.
+
+    ``resplit`` is the result of ``mines_resplit.resplit``: people get its
+    splits and the sessions it drops are left out.
+    """
     if baseline not in BASELINE_MODES:
         raise ValueError(f"baseline must be one of {BASELINE_MODES}")
     dataset, out = Path(dataset_dir), Path(out_dir)
@@ -198,6 +203,10 @@ def export_mines_gameplay(dataset_dir, out_dir, baseline="visit",
     labels = {row["session_id"]: row for row in _read_jsonl(dataset / "session_labels.jsonl")}
 
     skipped = Counter()
+    if resplit is not None:
+        skipped["dropped_by_resplit"] = sum(s["session_id"] in resplit["dropped"] for s in sessions)
+        sessions = [dict(s, split=resplit["split_of"][s["account_persona_id"]])
+                    for s in sessions if s["session_id"] not in resplit["dropped"]]
     written = Counter()
     normal_rows, handoff_rows = [], []
     stream_id = 0
@@ -240,6 +249,8 @@ def export_mines_gameplay(dataset_dir, out_dir, baseline="visit",
     source_status = json.loads(manifest_path.read_text()).get("status") if manifest_path.exists() else None
     summary = {
         "source": str(dataset), "source_status": source_status, "baseline": baseline,
+        "resplit_seed": None if resplit is None else resplit["seed"],
+        "resplit_move": None if resplit is None else resplit["move"],
         "baseline_size": baseline_size, "window_size": window_size,
         "visits_in_source": len(sessions), "visits_written": stream_id,
         "written": {f"{split}/{kind}": n for (split, kind), n in sorted(written.items())},
@@ -256,12 +267,15 @@ def main():
     parser.add_argument("--baseline", choices=BASELINE_MODES, default="visit",
                         help="visit: compare with the start of the same visit; owner: with the owner's profile")
     parser.add_argument("--out", type=Path, help="default: machine_learning/mines_gameplay_<baseline>")
+    parser.add_argument("--resplit-seed", type=int, help="move training people into validation (see mines_resplit)")
+    parser.add_argument("--resplit-move", type=int, default=DEFAULT_MOVE)
     args = parser.parse_args()
     if args.out is None:
         args.out = cfg.PROJECT_ROOT_DIR / "machine_learning" / f"mines_gameplay_{args.baseline}"
     if not (args.dataset / "sessions.jsonl").exists():
         parser.error(f"{args.dataset} has no sessions.jsonl")
-    summary = export_mines_gameplay(args.dataset, args.out, baseline=args.baseline)
+    split = None if args.resplit_seed is None else resplit(args.dataset, args.resplit_seed, args.resplit_move)
+    summary = export_mines_gameplay(args.dataset, args.out, baseline=args.baseline, resplit=split)
     if summary["source_status"] not in (None, "ready", "complete"):
         print(f"Warning: source dataset status is '{summary['source_status']}' (partial recording).")
     print(json.dumps(summary, indent=2))
