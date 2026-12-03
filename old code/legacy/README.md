@@ -7,6 +7,43 @@ for reference and are **not runnable from here**: `old code` has a space in its
 name, so Python cannot import from it, and their tests are not collected by
 `python -m unittest discover -s modelVF/tests`.
 
+## Gameplay MLP (retired)
+| File | What it was for |
+| --- | --- |
+| `pre_training/gameplay_model.py`, `gameplay_features.py` | The MLP and its 15/30 inputs (baseline vs recent bets, optional Mines signals) |
+| `pre_training/gameplay_dataset.py`, `train_gameplay.py`, `evaluate_gameplay.py`, `synthetic_gameplay.py` | Training data loading, training, evaluation, synthetic sessions |
+| `inference/gameplay_shadow.py`, `gameplay_alert_policy.py` | Live shadow-mode scoring route logic and its alert rule |
+| `models/gameplay_model.pt`, `gameplay_model_legacy.pt` | Trained checkpoints (synthetic gameplay data) |
+| `gameplay_integration.md` | How it was wired into the app |
+| `tests/test_gameplay_*.py`, `test_combined_inference.py` | Its tests |
+
+The app no longer loads it or serves `/api/telemetry/gameplay`, and session start no
+longer returns `gameplay_shadow`, so the frontend's gameplay sender stays idle until
+it is removed. `CursorScorer` stayed in `modelVF/inference/combined_inference.py`.
+
+Its settings, removed from `modelVF/configs.py`:
+```python
+# --- Gameplay Feature Windowing (measured in completed bet actions) ---
+GAMEPLAY_BASELINE_SIZE = 16
+GAMEPLAY_WINDOW_SIZE = 8
+GAMEPLAY_HIDDEN_DIM = 32
+GAMEPLAY_MODEL_TYPE = "gameplay_mlp"
+GAMEPLAY_CHECKPOINT_PATH = MODEL_VF_DIR / "gameplay_model.pt"
+GAMEPLAY_LEGACY_CHECKPOINT_PATH = MODEL_VF_DIR / "gameplay_model_legacy.pt"
+GAMEPLAY_DATA_DIR = PROJECT_ROOT_DIR / "machine_learning" / "data"
+GAMEPLAY_EPOCHS = 5
+GAMEPLAY_BATCH_SIZE = 256
+# Independent synthetic augmentation is used for training only.
+GAMEPLAY_EXTRA_TRAIN_SEED = 101
+GAMEPLAY_EXTRA_TRAIN_NORMAL = 3000
+GAMEPLAY_EXTRA_TRAIN_HANDOFFS = 400
+# Experimental, validation-selected policy for gameplay alerts only.
+GAMEPLAY_ALERT_THRESHOLD = 0.35
+GAMEPLAY_ALERT_CONSECUTIVE_WINDOWS = 5
+# Separate experimental scorer; disabling it never disables cursor monitoring.
+GAMEPLAY_SHADOW_ENABLED = os.environ.get("GAMEPLAY_SHADOW_ENABLED", "1") == "1"```
+
+## Mines experiments
 | File | What it was for |
 | --- | --- |
 | `pre_training/mines_gameplay_export.py` | Turned Mines recordings into gameplay-MLP rows (visit / owner baseline, Mines round signals) |
@@ -14,10 +51,8 @@ name, so Python cannot import from it, and their tests are not collected by
 | `pre_training/evaluate_combined_mines.py` | Cursor CNN + gameplay MLP evaluation on Mines data (either / both rules) |
 | `pre_training/crossval_mines.py` | Cross-validated alert rules for cursor CNN + gameplay MLP |
 | `pre_training/evaluate_combined.py` | Original cursor + gameplay evaluation on TACD and synthetic gameplay data |
-| `tests/` | The tests for the files above |
+| `tests/` | Their tests |
 
-To rerun one, move it (and its test) back into `modelVF/pre_training/` and
-`modelVF/tests/`. They also rely on the gameplay-MLP files that are still in
-`modelVF/pre_training/` (`train_gameplay.py`, `gameplay_dataset.py`,
-`evaluate_gameplay.py`, `gameplay_model.py`, `gameplay_features.py`), which stay there
-while the gameplay MLP is still wired into the app in shadow mode.
+To rerun something, move it (and its test and dependencies) back into
+`modelVF/pre_training/`, `modelVF/inference/` and `modelVF/tests/`, and restore the
+settings above.

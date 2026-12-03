@@ -4,7 +4,7 @@
 Reads ``model_pairs/{train,validation,test}.jsonl.gz`` from the longitudinal
 Mines dataset. Each row pairs one cursor window from a later visit with one
 window from the account owner's enrolment visits (the owner profile), so the
-CNN is trained the same way as the owner-profile gameplay model:
+CNN is trained the same way as the (archived) owner-profile gameplay MLP:
 
 - minor head target: ``labels.under_19`` of whoever is playing now
 - handoff head target: ``labels.operator_changed`` (not the account owner)
