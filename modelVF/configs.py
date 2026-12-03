@@ -160,3 +160,58 @@ MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
 ALLOWED_DOC_MIMETYPES = ("image/jpeg", "image/png", "image/webp")
 FINISHED_VERIFICATION_STATUSES = ("processing", "verified", "underage")
 IDENTITY_DOC_TYPE = "drivers_licance"
+
+# ---------------------------------------------------------------------------
+# Literature-grounded trajectory synthesis (pre_training/augment_minors.py)
+# Append this block to modelVF/configs.py, after MINOR_PROFILE_YOUNG and
+# MINOR_PROFILE_OLDER are defined.
+# ---------------------------------------------------------------------------
+
+# Sanchez et al. (2025), PeerJ 13:e19433, ISO 9241-411 tablet pointing task,
+# dominant hand. Throughput (bits/s) as (mean, SD) and error rate (fraction).
+SYNTH_ADULT_THROUGHPUT = (6.46, 1.05)                 # adults 21-24 years
+SYNTH_ADULT_ERROR_RATE = 0.0681
+# Profiles are your two teen groups. The study measured adolescents aged
+# 14-15 (5.88 +/- 0.64 bits/s, 5.06 % errors) and adults aged 21-24; it has no
+# 16-18 group, so that profile is linearly interpolated by age between the two
+# group means (14.5 and 22.5 years) at age 17 (an assumption). Neither teen
+# group misses more often than adults, so neither gets extra endpoint error.
+SYNTH_GROUP_THROUGHPUT = {
+    MINOR_PROFILE_YOUNG: (5.88, 0.64),                # 13-15: measured at 14-15
+    MINOR_PROFILE_OLDER: (6.06, 0.77),                # 16-18: interpolated
+}
+SYNTH_GROUP_ERROR_RATE = {
+    MINOR_PROFILE_YOUNG: 0.0506,
+    MINOR_PROFILE_OLDER: 0.0561,
+}
+# Mean index of difficulty of the study's four conditions (2.41, 3.41, 4.00,
+# 5.00 bits). Assumption: everyday cursor movements behave like this
+# mid-difficulty task, which fixes the implied target width per movement.
+SYNTH_TASK_MEAN_ID_BITS = 3.705
+
+# Hernandez et al. (2012), Clin Biomech 27(9):910-916, Table 1: overall
+# movement speed (cm/s) of young vs older women, averaged over the with- and
+# without-hand-support conditions, and the reported 43 % increase in
+# secondary (corrective) submovements in older adults.
+SYNTH_SENIOR_YOUNG_SPEED = (16.5, 5.0)
+SYNTH_SENIOR_OLDER_SPEED = (9.5, 3.0)
+SYNTH_SENIOR_EXTRA_CORRECTION_FRACTION = 0.43
+
+# Velocity-threshold movement segmentation: onset/offset at 10 % of peak
+# speed (Hernandez et al., 2012; reviewed in Jackson et al., 2023, Front
+# Rehabil Sci 4:1130847). The floor and gap are engineering assumptions.
+SYNTH_ONSET_FRACTION_OF_PEAK = 0.10
+SYNTH_MOVE_SPEED_FLOOR_PX_MS = 0.02
+SYNTH_MAX_STEP_GAP_MS = 1000.0
+
+SYNTH_MAX_CORRECTIONS = 3           # cap on corrective submovements per movement
+SYNTH_SPEED_Z_CLIP = 2.5            # clip for the source adult's speed z-score
+SYNTH_DENSE_STEP_MS = 10.0          # resolution of synthesised correction paths
+
+# Must equal SAMPLE_INTERVAL_MS in frontend_ui/src/telemetry/sampler.ts, so
+# synthetic streams are sampled exactly like live telemetry.
+SYNTH_SAMPLE_INTERVAL_MS = 150.0
+
+# Adult-labelled control profiles generated through the same pipeline.
+SYNTH_PROFILE_SENIOR = "senior_like"
+SYNTH_PROFILE_ADULT_CONTROL = "processed_adult"

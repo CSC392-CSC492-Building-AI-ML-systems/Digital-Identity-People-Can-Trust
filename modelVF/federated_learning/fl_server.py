@@ -2,6 +2,9 @@
 
 Exposes HTTP endpoints for fetching the global model at session start and
 submitting DP-sanitized weight deltas during or at the end of a session.
+
+The submit endpoint is unauthenticated, so bind it to localhost
+(``FL_SERVER_HOST = "127.0.0.1"``) unless it runs behind an authenticating proxy.
 """
 
 from pathlib import Path
@@ -41,7 +44,7 @@ def submit_dp_update():
     :return: JSON status response and HTTP status code.
     :rtype: tuple[flask.Response, int]
     """
-    data = request.json or {}
+    data = request.get_json(silent=True) or {}
     raw_delta = data.get("dp_weight_delta")
     windows_contributed = data.get("windows_contributed", 1)
 
@@ -53,11 +56,16 @@ def submit_dp_update():
     except Exception as exc:
         return jsonify({"error": f"Failed to deserialize tensor delta: {exc}"}), 400
 
-    result = AGGREGATOR.submit_client_delta(
-        delta_tensors, windows_contributed=windows_contributed
-    )
+    try:
+        result = AGGREGATOR.submit_client_delta(
+            delta_tensors, windows_contributed=windows_contributed
+        )
+    except (ValueError, TypeError) as exc:
+        return jsonify({"error": f"Rejected dp_weight_delta: {exc}"}), 400
     return jsonify(result), 200
 
 
 if __name__ == "__main__":
-    fl_app.run(host=cfg.FL_SERVER_HOST, port=cfg.FL_SERVER_PORT, debug=True)
+    # No debugger (remote code execution if reachable) and no reloader (it would
+    # start a second aggregator with its own buffer).
+    fl_app.run(host=cfg.FL_SERVER_HOST, port=cfg.FL_SERVER_PORT, debug=False, threaded=True)

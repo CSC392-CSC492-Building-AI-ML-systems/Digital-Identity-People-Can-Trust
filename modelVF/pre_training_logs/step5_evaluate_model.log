@@ -1,7 +1,12 @@
-[2026-11-19T21:45:42.699627+00:00] STEP 5 SUMMARY: Checkpoint Evaluation
-[2026-11-19T21:45:42.699627+00:00] Checkpoint: modelVF/network_model.pt | Split: test | Threshold: 0.65
-[2026-11-19T21:45:42.699627+00:00]   normal_adult              :   24/ 694 (  3.5%)
-[2026-11-19T21:45:42.699627+00:00]   senior_adult              :    8/ 111 (  7.2%)
-[2026-11-19T21:45:42.699627+00:00]   child_starts              :  671/ 702 ( 95.6%)
-[2026-11-19T21:45:42.699627+00:00]   adult_to_minor_handoff    :  677/ 702 ( 96.4%)
-[2026-11-19T21:45:42.699627+00:00]   adult_to_adult_handoff    :    9/ 241 (  3.7%)
+[2026-12-03T23:00:33.396223+00:00] STEP 5 SUMMARY: Checkpoint Evaluation
+[2026-12-03T23:00:33.396223+00:00] Checkpoint: /Users/serjgalstyan/Desktop/Year 3 docs/CSC398/Digital-Identity-People-Can-Trust/modelVF/network_model.pt | Split: test | Threshold: 0.65
+[2026-12-03T23:00:33.396223+00:00]   normal_adult              :   32/ 980 (  3.3%)
+[2026-12-03T23:00:33.396223+00:00]   senior_adult              :    5/ 138 (  3.6%)
+[2026-12-03T23:00:33.396223+00:00]   child_starts              :   27/1045 (  2.6%)
+[2026-12-03T23:00:33.396223+00:00]   adult_to_minor_handoff    :   27/1045 (  2.6%)
+[2026-12-03T23:00:33.396223+00:00]   adult_to_adult_handoff    :    5/ 262 (  1.9%)
+[2026-12-03T23:00:33.396223+00:00]   senior_like               :    6/1631 (  0.4%)
+[2026-12-03T23:00:33.396223+00:00]   child_starts [minor_13_15]:   11/ 568 (  1.9%)
+[2026-12-03T23:00:33.396223+00:00]   adult_to_minor_handoff [minor_13_15]:   11/ 568 (  1.9%)
+[2026-12-03T23:00:33.396223+00:00]   child_starts [minor_16_18]:   16/ 477 (  3.4%)
+[2026-12-03T23:00:33.396223+00:00]   adult_to_minor_handoff [minor_16_18]:   16/ 477 (  3.4%)

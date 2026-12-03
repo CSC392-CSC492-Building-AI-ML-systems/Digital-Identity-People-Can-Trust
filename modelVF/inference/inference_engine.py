@@ -1,12 +1,15 @@
-"""Live session inference, FL weight synchronization, and local DP-SGD hooks.
+"""Live session inference, FL weight synchronization, and local DP-FedAvg hooks.
 
 Provides checkpoint loading, synchronization with the federated learning server,
 sliding-window evaluation across both heads of ``KinematicDualModel``, baseline
-drift adaptation, and in-memory DP-SGD weight delta accumulation.
+drift adaptation, and in-memory accumulation of clipped weight deltas. Noise is
+added once per release in :func:`push_dp_delta_to_fl_server`, so a session's
+privacy does not weaken as it evaluates more windows.
 """
 
 from pathlib import Path
 import sys
+import warnings
 import requests
 import torch
 
@@ -22,6 +25,7 @@ from model import KinematicDualModel
 from federated_dp import (
     compute_dp_weight_delta,
     accumulate_session_deltas,
+    privatize_session_delta,
     serialize_tensor_dict,
     deserialize_tensor_dict,
 )
@@ -38,6 +42,11 @@ def load_model(path=cfg.DEFAULT_CHECKPOINT_PATH):
     ckpt_path = Path(path)
     model = KinematicDualModel()
     if not ckpt_path.exists():
+        warnings.warn(
+            f"No checkpoint at {ckpt_path}; using an untrained model. "
+            "Run modelVF/pre_training/run_all_pretraining.py first.",
+            RuntimeWarning,
+        )
         model.eval()
         return model, torch.zeros(cfg.IN_CHANNELS), torch.ones(cfg.IN_CHANNELS)
     checkpoint = torch.load(ckpt_path, map_location="cpu", weights_only=True)
@@ -80,7 +89,10 @@ def sync_from_fl_server(model, mean, std, fl_url=cfg.FL_SERVER_URL):
 
 
 def push_dp_delta_to_fl_server(session, fl_url=cfg.FL_SERVER_URL):
-    """Send accumulated DP-sanitized weight deltas to the FL server and reset buffer.
+    """Privatize the session's accumulated deltas, send them to the FL server, and reset the buffer.
+
+    The averaged delta is clipped and receives Gaussian noise here, once per
+    release, before it leaves this process.
 
     :param session: Active session dictionary holding DP delta state.
     :type session: dict
@@ -98,7 +110,7 @@ def push_dp_delta_to_fl_server(session, fl_url=cfg.FL_SERVER_URL):
         resp = requests.post(
             f"{fl_url}{cfg.FL_SUBMIT_ENDPOINT}",
             json={
-                "dp_weight_delta": serialize_tensor_dict(dp_delta),
+                "dp_weight_delta": serialize_tensor_dict(privatize_session_delta(dp_delta)),
                 "windows_contributed": win_count,
             },
             timeout=cfg.FL_REQUEST_TIMEOUT_POST,
@@ -186,12 +198,16 @@ def evaluate_session_window(
         session["baseline_embedding"] = (decay * z_base + cfg.BASELINE_EMA_ALPHA * z_curr).detach()
 
         if session.get("baseline_window_norm") is not None:
+            # Clipped but un-noised; noise is added once when the session's delta is pushed.
             step_delta = compute_dp_weight_delta(
                 model,
                 session["baseline_window_norm"],
                 scaled.detach(),
                 is_minor_label=cfg.DP_VERIFIED_MINOR_LABEL,
                 is_handoff_label=cfg.DP_VERIFIED_HANDOFF_LABEL,
+                noise_multiplier=0.0,
+                mean=mean,
+                std=std,
             )
             count = session.get("dp_window_count", 0)
             session["dp_weight_delta"] = accumulate_session_deltas(

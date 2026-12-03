@@ -69,6 +69,7 @@ def main():
         "child_starts": [0, 0],
         "adult_to_minor_handoff": [0, 0],
         "adult_to_adult_handoff": [0, 0],
+        cfg.SYNTH_PROFILE_SENIOR: [0, 0],
     }
 
     with torch.no_grad():
@@ -83,6 +84,10 @@ def main():
             scen = meta["scenario"]
             stats[scen][0] += 1
             stats[scen][1] += int(flagged)
+            if "profile" in meta:
+                by_profile = stats.setdefault(f"{scen} [{meta['profile']}]", [0, 0])
+                by_profile[0] += 1
+                by_profile[1] += int(flagged)
 
             if scen == "normal_adult" and meta["is_senior"]:
                 stats["senior_adult"][0] += 1
