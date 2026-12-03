@@ -28,6 +28,11 @@ def visit_actions(n_rounds, start=1000, spacing=2000):
     return events
 
 
+def read_csv(path):
+    with open(path, newline="", encoding="utf-8") as file:
+        return list(csv.DictReader(file))
+
+
 def write_jsonl(path, rows):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("".join(json.dumps(row) + "\n" for row in rows))
@@ -75,42 +80,75 @@ class ExportTest(unittest.TestCase):
                 ops.append({"event": "operator_start", "t_ms": switch_ms, "actor_persona_id": "intruder"})
             write_jsonl(root / "labels" / f"{sid}.jsonl", ops)
 
-        for visit in (1, 2, 3):
-            add("good", visit, "test", 4, baseline=True)          # 12 enrolment rounds
-        add("good", 4, "test", 3, baseline=False)                  # owner control
-        add("good", 5, "test", 3, baseline=False, handoff_mode="session_start", switch_ms=0)
-        add("good", 6, "test", 3, baseline=False, handoff_mode="between_rounds", switch_ms=3500)
-        add("good", 7, "test", 2, baseline=False, handoff_mode="mid_round", switch_ms=3500)  # after last bet
-        add("short", 1, "train", 1, baseline=True)
-        add("short", 2, "train", 3, baseline=False)
+        # Rounds start at 1000, 3000, 5000, ... ms in every visit.
+        add("a", 1, "test", 5, baseline=True)                                                  # normal
+        add("a", 2, "test", 5, baseline=False, handoff_mode="between_rounds", switch_ms=5500)  # switch at round 3
+        add("a", 3, "test", 5, baseline=False, handoff_mode="session_start", switch_ms=0)      # no in-visit change
+        add("a", 4, "test", 3, baseline=False)                                                 # too short
+        add("a", 5, "test", 4, baseline=False, handoff_mode="mid_round", switch_ms=7500)       # after last bet
+        add("b", 1, "train", 4, baseline=True)                                                 # normal
+        add("c", 1, "validation", 2, baseline=True)                                            # short profile
+        add("c", 2, "validation", 3, baseline=False)
         write_jsonl(root / "sessions.jsonl", sessions)
         write_jsonl(root / "session_labels.jsonl", labels)
 
-    def test_streams_labels_and_skips(self):
+    def test_each_visit_stands_alone(self):
         with tempfile.TemporaryDirectory() as tmp:
             root, out = Path(tmp) / "data", Path(tmp) / "out"
             self.make_dataset(root)
-            summary = export_mines_gameplay(root, out, baseline_size=4, window_size=3)
+            summary = export_mines_gameplay(root, out, baseline_size=2, window_size=2)
 
-            self.assertEqual(summary["written"], {"test/handoff": 2, "test/normal": 1})
-            self.assertEqual(summary["skipped"]["account_enrolment_too_short"], 1)
+            self.assertEqual(summary["written"], {"test/handoff": 1, "test/normal": 1, "train/normal": 1})
+            self.assertEqual(summary["skipped"]["replaced_from_first_round"], 1)
+            self.assertEqual(summary["skipped"]["visit_shorter_than_4_rounds"], 3)
             self.assertEqual(summary["skipped"]["handoff_after_last_bet"], 1)
 
-            prefix = 4 + 2  # baseline rows + (window - 1) filler rows
-            handoffs = {}
-            for row in csv.DictReader(open(out / "handoff_sessions.csv")):
-                handoffs.setdefault(row["source_session"], []).append(row)
-            self.assertEqual(int(handoffs["good_session_05"][0]["switch_step"]), prefix)
-            self.assertEqual(int(handoffs["good_session_06"][0]["switch_step"]), prefix + 2)
-            for rows in handoffs.values():
-                self.assertEqual(len(rows), prefix + 3)
-                self.assertEqual([r["in_visit"] for r in rows].count("1"), 3)
+            handoff = list(read_csv(out / "handoff_sessions.csv"))
+            self.assertEqual({r["source_session"] for r in handoff}, {"a_session_02"})
+            self.assertEqual([int(r["step"]) for r in handoff], [0, 1, 2, 3, 4])
+            self.assertEqual({int(r["switch_step"]) for r in handoff}, {3})
+            self.assertEqual([r["actor_changed"] for r in handoff], ["0", "0", "0", "1", "1"])
 
-            normal = list(csv.DictReader(open(out / "sessions.csv")))
+            normal = list(read_csv(out / "sessions.csv"))
             self.assertEqual({r["switch_step"] for r in normal}, {""})
+            self.assertEqual({r["source_session"] for r in normal}, {"a_session_01", "b_session_01"})
+
+            splits = get_gameplay_session_splits(out)
+            self.assertEqual([len(s) for s in splits], [1, 0, 2])
+
+    def test_owner_profile_is_the_baseline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, out = Path(tmp) / "data", Path(tmp) / "out"
+            self.make_dataset(root)
+            summary = export_mines_gameplay(root, out, baseline="owner", baseline_size=4, window_size=2)
+
+            # Profile visits (a1, b1, c1) are never exported; a4 counts despite being short.
+            self.assertEqual(summary["written"], {"test/handoff": 2, "test/normal": 1})
+            self.assertEqual(summary["skipped"]["account_profile_too_short"], 1)
+            self.assertEqual(summary["skipped"]["visits_of_short_profile_accounts"], 1)
+            self.assertEqual(summary["skipped"]["handoff_after_last_bet"], 1)
+
+            prefix = 4 + 1  # profile baseline rows + (window - 1) rows
+            handoffs = {}
+            for row in read_csv(out / "handoff_sessions.csv"):
+                handoffs.setdefault(row["source_session"], []).append(row)
+            # A different player from round 1 is now a handoff at the visit's first round.
+            self.assertEqual(int(handoffs["a_session_03"][0]["switch_step"]), prefix)
+            self.assertEqual(int(handoffs["a_session_02"][0]["switch_step"]), prefix + 3)
+            for rows in handoffs.values():
+                self.assertEqual([r["in_visit"] for r in rows], ["0"] * prefix + ["1"] * 5)
+
+            normal = list(read_csv(out / "sessions.csv"))
+            self.assertEqual({r["source_session"] for r in normal}, {"a_session_04"})
+            self.assertEqual(len(normal), prefix + 3)
 
             splits = get_gameplay_session_splits(out)
             self.assertEqual([len(s) for s in splits], [0, 0, 3])
+
+    def test_unknown_baseline_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ValueError):
+                export_mines_gameplay(tmp, tmp, baseline="everyone")
 
 
 if __name__ == "__main__":
