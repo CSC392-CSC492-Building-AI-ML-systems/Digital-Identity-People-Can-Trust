@@ -228,7 +228,7 @@ export function MinesGameScreen() {
   }
 
   return (
-    <main className="grid min-h-svh place-items-center bg-[#221057] px-4 py-8 text-white sm:px-8 lg:px-12">
+    <main className="relative grid min-h-svh place-items-center bg-[#221057] px-4 py-8 text-white sm:px-8 lg:px-12">
       <div className="mx-auto w-full max-w-7xl">
         <header className="mb-8 flex flex-wrap items-end justify-between gap-3">
           <h1 className="text-4xl font-semibold tracking-tight text-[#ff00aa] sm:text-5xl">Safebet</h1>
@@ -330,6 +330,18 @@ export function MinesGameScreen() {
           </div>
         </div>
       </div>
+
+      {/* Fit within the existing bottom padding without moving the recorded game layout. */}
+      <a
+        href="/mines/data-privacy"
+        target="_blank"
+        rel="noopener noreferrer"
+        data-telemetry-exclude
+        aria-label="Data and privacy (opens in a new tab)"
+        className="absolute right-4 bottom-4 inline-flex h-6 items-center gap-2 rounded-full border border-white/25 px-4 text-sm text-white/85 transition-colors hover:border-white/50 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+      >
+        Data &amp; privacy <span aria-hidden="true">↗</span>
+      </a>
 
       <Dialog open={showAssuranceDialog}>
         <DialogContent className="overflow-hidden border-0 bg-[#faf8ff] p-7 text-[#24124f] shadow-2xl sm:max-w-md sm:p-8" showCloseButton={false}>

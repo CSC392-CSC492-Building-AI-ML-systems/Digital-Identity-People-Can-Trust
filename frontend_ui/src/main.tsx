@@ -15,6 +15,7 @@ import {
   writeAuthSession,
 } from './lib/auth';
 import { VERIFICATION_STORAGE_KEY } from './telemetry/use-telemetry';
+import { MinesDataPrivacyScreen } from './mines-data-privacy';
 import './styles.css';
 
 function OpeningScreen() {
@@ -177,6 +178,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/verify-age/failure" element={<AgeVerificationFailureScreen />} />
           <Route path="/verify-age/scan" element={<PhoneDocumentScanner />} />
           <Route path="/mines" element={<RequireAuth><MinesGameScreen /></RequireAuth>} />
+          <Route path="/mines/data-privacy" element={<MinesDataPrivacyScreen />} />
         </Routes>
       </TooltipProvider>
     </BrowserRouter>
