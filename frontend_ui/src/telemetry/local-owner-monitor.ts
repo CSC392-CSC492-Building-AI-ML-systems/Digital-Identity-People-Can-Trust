@@ -79,6 +79,12 @@ export class LocalOwnerMonitor {
         }
     }
 
+    /** Saved owner profile for optional population-FL submit on a normal session end. */
+    getSavedProfile(): OwnerProfile | null {
+        const saved = this.read(this.profileStorageKey);
+        return isOwnerProfile(saved) ? saved : null;
+    }
+
     private read(key: string): unknown {
         try {
             const raw = this.options.storage?.getItem(key);

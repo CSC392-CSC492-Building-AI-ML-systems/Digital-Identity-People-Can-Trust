@@ -45,3 +45,19 @@ test('session end sends a signed re-verification signal with no click or bet dat
         user_id: 'u1', reverify: true, signature: signOwnerPayload(key, 'session-end:u1:1'),
     });
 });
+
+test('normal session end may attach a saved owner profile for population FL', async () => {
+    const sent: { url: string; body: Blob }[] = [];
+    const profile = { hold: [4.5, 0.2, 12], wager: [-2.0, 0.3, 8] };
+    endTelemetrySession({ userId: 'u1', hmacSecret: 'secret' }, false, (url, body) => {
+        sent.push({ url, body });
+        return true;
+    }, profile);
+    const key = importHmacKey('secret');
+    assert.deepEqual(JSON.parse(await sent[0].body.text()), {
+        user_id: 'u1',
+        reverify: false,
+        signature: signOwnerPayload(key, 'session-end:u1:0'),
+        profile,
+    });
+});

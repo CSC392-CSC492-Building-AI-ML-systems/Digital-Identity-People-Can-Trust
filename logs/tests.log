@@ -1,37 +1,19 @@
-zkp_util_test (unittest.loader._FailedTest.zkp_util_test) ... ERROR
-user_identaty_util_test (unittest.loader._FailedTest.user_identaty_util_test) ... ERROR
-
-======================================================================
-ERROR: zkp_util_test (unittest.loader._FailedTest.zkp_util_test)
-----------------------------------------------------------------------
-ImportError: Failed to import test module: zkp_util_test
-Traceback (most recent call last):
-  File "/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13/unittest/loader.py", line 137, in loadTestsFromName
-    module = __import__(module_name)
-  File "/Users/serjgalstyan/Desktop/Year 3 docs/CSC398/Digital-Identity-People-Can-Trust/zkp/tests/zkp_util_test.py", line 9, in <module>
-    from zkp_util import (
-    ...<6 lines>...
-    )
-  File "/Users/serjgalstyan/Desktop/Year 3 docs/CSC398/Digital-Identity-People-Can-Trust/zkp/zkp_util.py", line 17, in <module>
-    from . import config
-ImportError: attempted relative import with no known parent package
-
-
-======================================================================
-ERROR: user_identaty_util_test (unittest.loader._FailedTest.user_identaty_util_test)
-----------------------------------------------------------------------
-ImportError: Failed to import test module: user_identaty_util_test
-Traceback (most recent call last):
-  File "/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13/unittest/loader.py", line 137, in loadTestsFromName
-    module = __import__(module_name)
-  File "/Users/serjgalstyan/Desktop/Year 3 docs/CSC398/Digital-Identity-People-Can-Trust/zkp/tests/user_identaty_util_test.py", line 8, in <module>
-    from user_identaty_util import get_identaty, _parse_aamva_barcode
-  File "/Users/serjgalstyan/Desktop/Year 3 docs/CSC398/Digital-Identity-People-Can-Trust/zkp/user_identaty_util.py", line 30, in <module>
-    from . import config
-ImportError: attempted relative import with no known parent package
-
+test_check_zkp_tampered_nonce (zkp.tests.zkp_util_test.TestAsymmetricZKPUtils.test_check_zkp_tampered_nonce) ... ok
+test_check_zkp_wrong_public_key (zkp.tests.zkp_util_test.TestAsymmetricZKPUtils.test_check_zkp_wrong_public_key) ... ok
+test_compute_age (zkp.tests.zkp_util_test.TestAsymmetricZKPUtils.test_compute_age) ... ok
+test_create_and_check_zkp_raw_signature (zkp.tests.zkp_util_test.TestAsymmetricZKPUtils.test_create_and_check_zkp_raw_signature) ... ok
+test_create_and_check_zkp_w3c_vc (zkp.tests.zkp_util_test.TestAsymmetricZKPUtils.test_create_and_check_zkp_w3c_vc) ... ok
+test_create_zkp_underage (zkp.tests.zkp_util_test.TestAsymmetricZKPUtils.test_create_zkp_underage) ... ok
+test_get_identaty_routing (zkp.tests.user_identaty_util_test.TestUserIdentityUtil.test_get_identaty_routing)
+Test that the main routing function correctly calls the driver's license ... ok
+test_get_identaty_unsupported_type (zkp.tests.user_identaty_util_test.TestUserIdentityUtil.test_get_identaty_unsupported_type)
+Test that requesting an unsupported ID type raises a ValueError. ... ok
+test_parse_aamva_barcode_missing_fields (zkp.tests.user_identaty_util_test.TestUserIdentityUtil.test_parse_aamva_barcode_missing_fields)
+Test the parser's fallback behavior when the payload is missing expected tags. ... ok
+test_parse_aamva_barcode_valid (zkp.tests.user_identaty_util_test.TestUserIdentityUtil.test_parse_aamva_barcode_valid)
+Test that the regex parser correctly extracts data from a valid ... ok
 
 ----------------------------------------------------------------------
-Ran 2 tests in 0.000s
+Ran 10 tests in 0.012s
 
-FAILED (errors=2)
+OK

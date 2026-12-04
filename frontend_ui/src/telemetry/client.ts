@@ -56,15 +56,22 @@ export async function startTelemetrySession(
     };
 }
 
-// End a session with a beacon, which still goes out while the page unloads
+// End a session with a beacon, which still goes out while the page unloads.
+// On a normal end (not re-verify), an optional saved owner profile may be sent
+// so the server can privatize it and best-effort submit to population FL.
 export function endTelemetrySession(
     session: SessionCredentials,
     reverify = false,
     beacon: (url: string, data: Blob) => boolean = navigator.sendBeacon.bind(navigator),
+    profile: OwnerProfile | null = null,
 ): void {
     const signature = signOwnerPayload(importHmacKey(session.hmacSecret),
         `session-end:${session.userId}:${Number(reverify)}`);
-    const data = new Blob([JSON.stringify({ user_id: session.userId, reverify, signature })], { type: 'application/json' });
+    const body: Record<string, unknown> = { user_id: session.userId, reverify, signature };
+    if (!reverify && profile && isOwnerProfile(profile)) {
+        body.profile = profile;
+    }
+    const data = new Blob([JSON.stringify(body)], { type: 'application/json' });
     if (!beacon('/api/session/end', data)) {
         void fetch('/api/session/end', { method: 'POST', body: data, keepalive: true }).catch(() => {});
     }

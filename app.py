@@ -5,8 +5,11 @@ HMAC-SHA256 checks on every telemetry message, and the owner-profile handoff
 detector (``modelVF.inference.owner_profile``).
 
 For signed-in players, the browser builds, stores and scores the owner profile.
-The server supplies the comparison population and handles re-verification.
-The server-side scorer and population FL remain available to legacy sessions.
+The server supplies the comparison population (preferring population FL when that
+server is up, otherwise the base file) and handles re-verification. A normal
+session end may forward a device-saved owner profile into population FL after
+server-side privatization. Handoff stops and FL outages never block play.
+The server-side scorer remains available to legacy unsigned sessions.
 """
 
 from pathlib import Path
@@ -468,11 +471,9 @@ def start_session():
         return jsonify({'error': 'Please sign in again.'}), 401
     account_id = account['id'] if account is not None else None
 
-    # Device-side scoring uses the fixed comparison population and threshold.
-    # Legacy sessions can use the optional FL service.
-    population, threshold, fl_round = (
-        _fetch_population_fl_bundle() if account is None else (POPULATION, cfg.OWNER_ALERT_THRESHOLD, -1)
-    )
+    # Prefer the FL population when the FL server is up; otherwise the base file.
+    # On-device scoring still runs in the browser either way.
+    population, threshold, fl_round = _fetch_population_fl_bundle()
 
     # Check, replace and insert in one locked step, so two concurrent starts
     # (React StrictMode) can never leave two live sessions.
@@ -717,7 +718,7 @@ def end_session():
 
     fl_status = {"status": "skipped_unverified_or_empty"}
     with session["lock"]:
-        # Only normally finished, fully enrolled sessions contribute.
+        # Legacy unsigned sessions: server-built enrolment profile.
         if (
             session.get("account_id") is None
             and session.get("status") != "stopped"
@@ -727,6 +728,21 @@ def end_session():
                 session["enrolled_profile"],
                 max_score=session.get("max_score"),
             )
+        # Signed-in on-device path: browser may attach a saved owner profile on a
+        # normal end (not a handoff re-verify). Privatize + submit best-effort.
+        elif (
+            session.get("account_id") is not None
+            and isinstance(data, dict)
+            and data.get("reverify") is False
+        ):
+            raw_profile = data.get("profile")
+            if isinstance(raw_profile, dict):
+                try:
+                    profile = profile_from_jsonable(raw_profile)
+                    if profile:
+                        fl_status = _submit_population_fl(profile)
+                except Exception:
+                    fl_status = {"status": "fl_profile_rejected"}
         _wipe_session(session)
     return jsonify({
         "message": "Session successfully wiped and terminated.",
