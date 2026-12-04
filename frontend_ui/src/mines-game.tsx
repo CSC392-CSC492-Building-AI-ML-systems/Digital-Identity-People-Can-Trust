@@ -7,6 +7,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Input } from './components/ui/input';
 import { Label } from './components/ui/label';
 import { Slider } from './components/ui/slider';
+import { clearAuthSession, readAuthSession } from './lib/auth';
 import { useTelemetry } from './telemetry/use-telemetry';
 
 type Round = {
@@ -108,10 +109,16 @@ export function MinesGameScreen() {
   const navigate = useNavigate();
   const telemetry = useTelemetry();
   const locked = telemetry.status === 'stopped';
+  const auth = readAuthSession();
 
   useEffect(() => {
     if (telemetry.status === 'unverified') navigate('/verify-age', { replace: true });
   }, [telemetry.status, navigate]);
+
+  function logOut() {
+    clearAuthSession();
+    navigate('/login', { replace: true });
+  }
 
   const round = game.round;
   const playing = round?.status === 'playing';
@@ -179,8 +186,14 @@ export function MinesGameScreen() {
       <div className="mx-auto w-full max-w-7xl">
         <header className="mb-8 flex flex-wrap items-end justify-between gap-3">
           <h1 className="text-4xl font-semibold tracking-tight text-[#ff00aa] sm:text-5xl">Safebet</h1>
-          {telemetry.status === 'starting' ? <p role="status" className="text-sm text-white/75">Starting session monitoring…</p> : null}
-          <p className="text-sm text-white/75">Balance <strong className="text-base text-white">{money(game.balance)}</strong></p>
+          <div className="flex flex-wrap items-center gap-3 text-sm text-white/75">
+            {telemetry.status === 'starting' ? <p role="status">Starting session monitoring…</p> : null}
+            {auth ? <p>Signed in as <strong className="text-white">{auth.username}</strong></p> : null}
+            <p>Balance <strong className="text-base text-white">{money(game.balance)}</strong></p>
+            <Button type="button" variant="ghost" className="h-9 cursor-pointer px-3 text-white hover:bg-white/10 hover:text-white" onClick={logOut}>
+              Log out
+            </Button>
+          </div>
         </header>
 
         <div className="grid gap-6 lg:grid-cols-[minmax(280px,360px)_minmax(0,1fr)]">

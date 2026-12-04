@@ -38,6 +38,7 @@ from modelVF.federated_learning.population_fl import (
     profile_from_jsonable,
     profile_to_jsonable,
 )
+import auth_db
 
 
 def _setting(name, default):
@@ -67,6 +68,7 @@ class InMemoryUploadRequest(Request):
 app = Flask(__name__)
 app.request_class = InMemoryUploadRequest
 app.config['MAX_CONTENT_LENGTH'] = MAX_DOCUMENT_BYTES + 64 * 1024
+auth_db.init_db()
 
 # Profiles of other players (no identities), loaded once. Each session's
 # owner is compared with these to decide whether play has changed hands.
@@ -116,6 +118,83 @@ SIGNATURE_HEADER = 'X-Telemetry-Signature'
 active_sessions = {}
 verification_sessions = {}
 _sessions_lock = threading.Lock()
+
+# token -> {"id": int, "username": str}
+auth_tokens = {}
+
+
+def _issue_auth_token(user: dict) -> str:
+    token = secrets.token_urlsafe(24)
+    auth_tokens[token] = {"id": user["id"], "username": user["username"]}
+    return token
+
+
+def _auth_user_from_request():
+    header = request.headers.get("Authorization", "")
+    if not header.startswith("Bearer "):
+        return None
+    token = header[7:].strip()
+    return auth_tokens.get(token)
+
+
+@app.route('/api/auth/register', methods=['POST'])
+def register():
+    """Create a new user account and return a session token."""
+    data = request.get_json(silent=True) or {}
+    username = data.get('username', '')
+    password = data.get('password', '')
+    if not isinstance(username, str) or not isinstance(password, str):
+        return jsonify({"error": "Username and password are required."}), 400
+    try:
+        user = auth_db.create_user(username, password)
+    except ValueError as exc:
+        status = 409 if "already taken" in str(exc).lower() else 400
+        return jsonify({"error": str(exc)}), status
+    token = _issue_auth_token(user)
+    return jsonify({
+        "message": "Registered successfully.",
+        "token": token,
+        "username": user["username"],
+        "user_id": user["id"],
+    }), 201
+
+
+@app.route('/api/auth/login', methods=['POST'])
+def login():
+    """Authenticate an existing user and return a session token."""
+    data = request.get_json(silent=True) or {}
+    username = data.get('username', '')
+    password = data.get('password', '')
+    if not isinstance(username, str) or not isinstance(password, str):
+        return jsonify({"error": "Username and password are required."}), 400
+    user = auth_db.verify_user(username, password)
+    if user is None:
+        return jsonify({"error": "Incorrect username or password."}), 401
+    token = _issue_auth_token(user)
+    return jsonify({
+        "message": "Logged in successfully.",
+        "token": token,
+        "username": user["username"],
+        "user_id": user["id"],
+    }), 200
+
+
+@app.route('/api/auth/me', methods=['GET'])
+def auth_me():
+    """Return the current auth token's username if the token is valid."""
+    user = _auth_user_from_request()
+    if user is None:
+        return jsonify({"error": "Not logged in."}), 401
+    return jsonify({"username": user["username"], "user_id": user["id"]}), 200
+
+
+@app.route('/api/auth/logout', methods=['POST'])
+def logout():
+    """Drop the bearer token from the in-memory auth table."""
+    header = request.headers.get("Authorization", "")
+    if header.startswith("Bearer "):
+        auth_tokens.pop(header[7:].strip(), None)
+    return jsonify({"message": "Logged out."}), 200
 
 
 def _verification_session(session_id):
