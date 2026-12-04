@@ -174,6 +174,37 @@ class LocalMonitoringRouteTests(unittest.TestCase):
         self.fl_submit.assert_not_called()
         self.assertEqual(self.start(verification_id, owner).status_code, 403)
 
+    def test_normal_end_with_device_profile_submits_population_fl(self):
+        owner = self.authenticate('register', 'alice')
+        verification_id = verify(self.client, self.server, owner)
+        visit = self.start(verification_id, owner).get_json()
+        user_id, secret = visit['user_id'], visit['hmac_secret']
+        self.fl_submit.return_value = {'status': 'accepted', 'fl_round': 1}
+        profile = {'hold': [4.5, 0.2, 12], 'wager': [-2.0, 0.3, 8]}
+        signature = hmac.new(secret.encode(), f'owner:session-end:{user_id}:0'.encode(), hashlib.sha256).hexdigest()
+        end = self.client.post('/api/session/end', json={
+            'user_id': user_id, 'reverify': False, 'signature': signature, 'profile': profile,
+        })
+        self.assertEqual(end.status_code, 200)
+        self.fl_submit.assert_called_once()
+        submitted = self.fl_submit.call_args.args[0]
+        self.assertIn('hold', submitted)
+        self.assertIn('wager', submitted)
+        self.assertEqual(end.get_json()['federated_update']['status'], 'accepted')
+
+    def test_normal_end_without_profile_skips_population_fl(self):
+        owner = self.authenticate('register', 'bob')
+        verification_id = verify(self.client, self.server, owner)
+        visit = self.start(verification_id, owner).get_json()
+        user_id, secret = visit['user_id'], visit['hmac_secret']
+        signature = hmac.new(secret.encode(), f'owner:session-end:{user_id}:0'.encode(), hashlib.sha256).hexdigest()
+        end = self.client.post('/api/session/end', json={
+            'user_id': user_id, 'reverify': False, 'signature': signature,
+        })
+        self.assertEqual(end.status_code, 200)
+        self.fl_submit.assert_not_called()
+        self.assertEqual(end.get_json()['federated_update']['status'], 'skipped_unverified_or_empty')
+
 
 if __name__ == '__main__':
     unittest.main()

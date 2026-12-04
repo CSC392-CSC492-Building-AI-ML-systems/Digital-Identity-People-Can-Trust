@@ -56,9 +56,12 @@ export function useTelemetry() {
             document.removeEventListener('pointerdown', onPointerDown, true);
             document.removeEventListener('pointerup', onPointerUp, true);
             document.removeEventListener('pointercancel', onPointerCancel, true);
-            current.current?.monitor.finish();
+            const monitor = current.current?.monitor ?? null;
+            monitor?.finish();
+            // After finish(), a newly completed enrolment may have just been saved.
+            const profile = (!reverify && monitor) ? monitor.getSavedProfile() : null;
             current.current = null;
-            if (session) endTelemetrySession(session, reverify);
+            if (session) endTelemetrySession(session, reverify, undefined, profile);
             session = null;
         }
 
