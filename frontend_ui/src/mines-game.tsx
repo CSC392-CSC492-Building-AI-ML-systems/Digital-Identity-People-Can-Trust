@@ -233,11 +233,6 @@ export function MinesGameScreen() {
         <header className="mb-8 flex flex-wrap items-end justify-between gap-3">
           <h1 className="text-4xl font-semibold tracking-tight text-[#ff00aa] sm:text-5xl">Safebet</h1>
           {telemetry.status === 'starting' ? <p role="status" className="text-sm text-white/75">Starting session monitoring…</p> : null}
-          {telemetry.status === 'active' ? (
-            <p role="status" className="text-sm text-white/75">
-              {telemetry.hasSavedProfile ? 'Using your saved profile on this device' : 'Learning your play on this device'}
-            </p>
-          ) : null}
           <div className="flex flex-wrap items-center gap-3">
             {auth ? <p className="text-sm text-white/75">Signed in as <strong className="text-white">{auth.username}</strong></p> : null}
             <p className="text-sm text-white/75">Balance <strong className="text-base text-white">{money(game.balance)}</strong></p>
