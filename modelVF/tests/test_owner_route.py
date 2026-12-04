@@ -4,6 +4,7 @@
 import hashlib
 import hmac
 import json
+import math
 import shutil
 import subprocess
 import unittest
@@ -89,6 +90,27 @@ class OwnerRouteTests(unittest.TestCase):
         self.assertEqual(self.post({"target": "tile_1", "hold_ms": float('inf'), "approach_ms": 500}).status_code, 200)
         scorer = self.server.active_sessions[self.user_id]['owner_scorer']
         self.assertTrue(scorer.score == scorer.score)  # not NaN
+
+    def test_cursor_model_only_locks_when_allowed(self):
+        stop = {"action": "stop", "reason": "Minor motor kinematics detected.", "prob_minor": 0.99,
+                "prob_handoff": 0.0}
+
+        def send_cursor_points(start):
+            codes = set()
+            for i in range(start, start + 3 * cfg.WINDOW_SIZE):
+                x, y = round(640 + 400 * math.sin(i / 5)), round(400 + 250 * math.cos(i / 7))
+                ts = 1_700_000_000_000 + 150 * i
+                signature = hmac.new(self.secret.encode(), f"x:{x}|y:{y}|ts:{ts}".encode(),
+                                     hashlib.sha256).hexdigest()
+                codes.add(self.client.post('/api/telemetry/submit', json=dict(
+                    user_id=self.user_id, x=x, y=y, timestamp=ts, width=1280, height=800,
+                    signature=signature)).status_code)
+            return codes
+
+        with patch.object(self.server, 'evaluate_session_window', return_value=stop):
+            self.assertEqual(send_cursor_points(0), {200})          # default: watch only
+            with patch.object(self.server.cfg, 'CURSOR_MODEL_CAN_LOCK', True):
+                self.assertIn(403, send_cursor_points(1000))
 
     @unittest.skipUnless(integration._BROWSER_DEPS, 'Frontend signing dependencies unavailable')
     def test_frontend_signature_is_accepted(self):

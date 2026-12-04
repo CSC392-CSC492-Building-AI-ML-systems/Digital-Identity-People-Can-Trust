@@ -270,7 +270,7 @@ def submit_telemetry():
             if session["feature_window"]:
                 session["feature_window"].popleft()
 
-        if eval_res["action"] != "pass":
+        if eval_res["action"] != "pass" and cfg.CURSOR_MODEL_CAN_LOCK:
             return jsonify({
                 "message": "stop",
                 "reason": eval_res["reason"],

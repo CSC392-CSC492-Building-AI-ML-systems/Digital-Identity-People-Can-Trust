@@ -147,6 +147,9 @@ BASELINE_EMA_ALPHA = 0.05
 OWNER_ALERT_THRESHOLD = 5.2887922661907565
 # "Other players" profiles (no identities), built by build_owner_population.py.
 OWNER_POPULATION_PATH = MODEL_VF_DIR / "owner_population.json"
+# The owner-profile model decides when to lock the game. The cursor CNN still scores
+# mouse movement (and feeds federated learning) but cannot lock unless this is True.
+CURSOR_MODEL_CAN_LOCK = False
 # Live demo: the first bets of a session (and the clicks around them) stand in for
 # the owner's stored visits, since the app keeps nothing between sessions yet.
 OWNER_ENROLMENT_BETS = 5
