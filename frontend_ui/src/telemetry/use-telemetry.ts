@@ -4,10 +4,13 @@
  * It starts a session from the phone verification stored in sessionStorage,
  * samples mousemove every SAMPLE_INTERVAL_MS, sends signed points through a
  * sequential TelemetryClient, and ends the session on unmount or pagehide.
+ * It also sends clicks on the game controls, and bets via recordBet, to the
+ * owner-profile model (owner-telemetry.ts).
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { endTelemetrySession, startTelemetrySession, TelemetryClient, type TelemetrySession } from './client';
+import { ClickTimer, controlOf, OwnerClient } from './owner-telemetry';
 import { nextSample, SAMPLE_INTERVAL_MS, type Point } from './sampler';
 
 export type TelemetryStatus = 'starting' | 'active' | 'stopped' | 'unverified';
@@ -19,8 +22,9 @@ export const VERIFICATION_STORAGE_KEY = 'safebet-verification-session';
 const START_FAILED_REASON = 'Could not start monitoring. Is python app.py running?';
 const PAGE_HIDDEN_REASON = 'Session ended because the page was closed. Reload to keep playing.';
 
-export function useTelemetry(): TelemetryState {
+export function useTelemetry() {
     const [state, setState] = useState<TelemetryState>({ status: 'starting', reason: '' });
+    const ownerClient = useRef<OwnerClient | null>(null);
 
     useEffect(() => {
         let cancelled = false;
@@ -29,15 +33,29 @@ export function useTelemetry(): TelemetryState {
         let timer: number | undefined;
         let latest: { x: number; y: number } | null = null;
         let lastSent: Point | null = null;
+        const clicks = new ClickTimer();
 
         const onMouseMove = (event: MouseEvent) => {
             latest = { x: event.clientX, y: event.clientY };
         };
+        const elementOf = (event: PointerEvent) => (event.target instanceof Element ? event.target : null);
+        const onPointerDown = (event: PointerEvent) => {
+            const control = controlOf(elementOf(event));
+            if (control) clicks.press(control, event.timeStamp);
+        };
+        const onPointerUp = (event: PointerEvent) => {
+            const action = clicks.release(controlOf(elementOf(event)), event.timeStamp);
+            if (action) ownerClient.current?.send(action);
+        };
 
         const stopSampling = () => {
             window.removeEventListener('mousemove', onMouseMove);
+            document.removeEventListener('pointerdown', onPointerDown, true);
+            document.removeEventListener('pointerup', onPointerUp, true);
             if (timer !== undefined) window.clearInterval(timer);
             timer = undefined;
+            ownerClient.current?.stop();
+            ownerClient.current = null;
         };
 
         const cleanup = () => {
@@ -79,14 +97,19 @@ export function useTelemetry(): TelemetryState {
                 }
 
                 session = started;
-                const client = new TelemetryClient(started, (reason) => {
+                // Either model stopping the session stops all telemetry and locks the game.
+                const onStop = (reason: string) => {
                     // Points still queued after cleanup get 401 once the session ends; ignore those.
                     if (cancelled) return;
                     stopSampling();
                     setState({ status: 'stopped', reason });
-                });
+                };
+                const client = new TelemetryClient(started, onStop);
+                ownerClient.current = new OwnerClient(started, onStop);
 
                 window.addEventListener('mousemove', onMouseMove);
+                document.addEventListener('pointerdown', onPointerDown, true);
+                document.addEventListener('pointerup', onPointerUp, true);
                 timer = window.setInterval(() => {
                     const point = nextSample(latest, lastSent, Date.now(), {
                         width: window.innerWidth,
@@ -108,5 +131,10 @@ export function useTelemetry(): TelemetryState {
         return cleanup;
     }, []);
 
-    return state;
+    // Call when a round starts, with the balance before the bet.
+    const recordBet = useCallback((bet: number, balance: number) => {
+        ownerClient.current?.send({ bet, balance });
+    }, []);
+
+    return { ...state, recordBet };
 }

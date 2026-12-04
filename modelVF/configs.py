@@ -147,6 +147,9 @@ BASELINE_EMA_ALPHA = 0.05
 OWNER_ALERT_THRESHOLD = 5.2887922661907565
 # "Other players" profiles (no identities), built by build_owner_population.py.
 OWNER_POPULATION_PATH = MODEL_VF_DIR / "owner_population.json"
+# Live demo: the first bets of a session (and the clicks around them) stand in for
+# the owner's stored visits, since the app keeps nothing between sessions yet.
+OWNER_ENROLMENT_BETS = 5
 DP_FLUSH_WINDOW_INTERVAL = 4
 
 # --- Local Differential Privacy (DP-SGD) ---

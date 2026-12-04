@@ -1,8 +1,8 @@
 """Flask application server for identity verification, ZKP issuance, and telemetry monitoring.
 
 Coordinates document verification sessions, session lifecycle endpoints, HMAC-SHA256
-telemetry signature checks, sliding-window kinematic inference, and federated
-learning synchronization.
+telemetry signature checks, sliding-window kinematic inference, owner-profile
+scoring of clicks and bets, and federated learning synchronization.
 """
 
 from pathlib import Path
@@ -11,6 +11,8 @@ from flask import Flask, request, jsonify
 from collections import deque
 import hmac
 import hashlib
+import json
+import math
 import secrets
 import time
 
@@ -31,10 +33,13 @@ from inference_engine import (
     sync_from_fl_server,
     push_dp_delta_to_fl_server,
 )
+from modelVF.inference.owner_profile import OwnerSession, build_profile, load_population, to_observations
 
 app = Flask(__name__)
 
 ML_MODEL, ML_MEAN, ML_STD = load_model()
+OWNER_POPULATION = load_population()
+OWNER_ALERT_REASON = "Play no longer matches the player at the start of this session."
 
 active_sessions = {}
 verification_sessions = {}
@@ -194,6 +199,11 @@ def start_session():
         "last_ts": None,
         "last_v": 0.0,
         "last_a": 0.0,
+        # Owner-profile model: last action number, then learning -> checking.
+        "owner_seq": 0,
+        "owner_learning": [],
+        "owner_bets": 0,
+        "owner_scorer": None,
     }
 
     return jsonify({
@@ -272,6 +282,64 @@ def submit_telemetry():
             push_dp_delta_to_fl_server(session)
 
     return jsonify({"message": "pass"}), 200
+
+
+@app.route('/api/telemetry/owner', methods=['POST'])
+def submit_owner_action():
+    """Score one signed click or bet with the owner-profile model.
+
+    The first ``OWNER_ENROLMENT_BETS`` bets (and the clicks around them) are taken
+    as the owner; every later action is compared with that profile.
+
+    :return: JSON pass/stop decision and HTTP status code.
+    :rtype: tuple[flask.Response, int]
+    """
+    data = request.get_json(silent=True) or {}
+    session = active_sessions.get(data.get('user_id'))
+    if session is None:
+        return jsonify({"message": "stop", "reason": "Invalid session"}), 401
+
+    payload, signature = data.get('payload'), data.get('signature')
+    if not isinstance(payload, str) or not isinstance(signature, str):
+        return jsonify({"message": "stop", "reason": "Malformed action."}), 400
+    expected_sig = hmac.new(
+        session["hmac_secret"].encode('utf-8'),
+        f"owner:{payload}".encode('utf-8'),
+        hashlib.sha256,
+    ).hexdigest()
+    if not hmac.compare_digest(expected_sig, signature):
+        return jsonify({"message": "stop", "reason": "Signature mismatch"}), 403
+
+    try:
+        message = json.loads(payload)
+        seq = message['seq']
+        measurements = [(c, v) for c, v in to_observations(message) if math.isfinite(v)]
+    except (ValueError, TypeError, KeyError):
+        return jsonify({"message": "stop", "reason": "Malformed action."}), 400
+    if type(seq) is not int or seq <= session["owner_seq"]:
+        return jsonify({"message": "stop", "reason": "Replayed or out-of-order action."}), 403
+    session["owner_seq"] = seq
+
+    scorer = session["owner_scorer"]
+    if scorer is None:
+        session["owner_learning"].extend(measurements)
+        if any(channel == "wager" for channel, _ in measurements):
+            session["owner_bets"] += 1
+        if session["owner_bets"] >= cfg.OWNER_ENROLMENT_BETS:
+            profile = build_profile([[(0, c, v) for c, v in session["owner_learning"]]])
+            session["owner_scorer"] = OwnerSession.for_owner(profile, OWNER_POPULATION)
+            session["owner_learning"] = []
+        return jsonify({"message": "pass", "owner": "learning"}), 200
+
+    for channel, value in measurements:
+        scorer.update(channel, value)
+    if scorer.alert:
+        return jsonify({
+            "message": "stop",
+            "reason": OWNER_ALERT_REASON,
+            "owner_score": round(scorer.score, 3),
+        }), 403
+    return jsonify({"message": "pass", "owner": "checking"}), 200
 
 
 @app.route('/api/session/end', methods=['POST'])

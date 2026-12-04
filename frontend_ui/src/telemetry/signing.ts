@@ -29,3 +29,9 @@ export function importHmacKey(secret: string): Uint8Array {
 export function signPoint(key: Uint8Array, x: number, y: number, ts: number): string {
   return bytesToHex(hmac(sha256, key, encoder.encode(canonicalPayload(x, y, ts))));
 }
+
+// Sign an owner-profile action (a JSON string). The "owner:" prefix keeps it
+// from ever matching a cursor point's signature. Verified by submit_owner_action.
+export function signOwnerPayload(key: Uint8Array, payload: string): string {
+  return bytesToHex(hmac(sha256, key, encoder.encode(`owner:${payload}`)));
+}

@@ -63,7 +63,7 @@ type TileProps = {
 
 const Tile = memo(function Tile({ index, showBomb, showDiamond, hitBomb, faded, clickable, onReveal }: TileProps) {
   return (
-    <button type="button" disabled={!clickable} onClick={() => onReveal(index)} aria-label={`Tile ${index + 1}${showBomb ? ', bomb' : showDiamond ? ', diamond' : ''}${hitBomb ? ', hit bomb' : ''}`} className={`flex aspect-square min-w-0 items-center justify-center rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:rounded-xl ${hitBomb ? 'relative z-10 bg-[#b8a8ff] ring-2 ring-inset ring-white shadow-[0_0_22px_rgba(216,198,255,0.8)]' : showBomb ? 'bg-[#292049]' : showDiamond ? 'bg-[#e60099]' : 'bg-[#6940cf] ring-1 ring-inset ring-white/10'} ${faded ? 'opacity-45' : ''} ${clickable ? 'cursor-pointer hover:bg-[#8059e2]' : ''}`}>
+    <button type="button" data-mines-tile={index} disabled={!clickable} onClick={() => onReveal(index)} aria-label={`Tile ${index + 1}${showBomb ? ', bomb' : showDiamond ? ', diamond' : ''}${hitBomb ? ', hit bomb' : ''}`} className={`flex aspect-square min-w-0 items-center justify-center rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:rounded-xl ${hitBomb ? 'relative z-10 bg-[#b8a8ff] ring-2 ring-inset ring-white shadow-[0_0_22px_rgba(216,198,255,0.8)]' : showBomb ? 'bg-[#292049]' : showDiamond ? 'bg-[#e60099]' : 'bg-[#6940cf] ring-1 ring-inset ring-white/10'} ${faded ? 'opacity-45' : ''} ${clickable ? 'cursor-pointer hover:bg-[#8059e2]' : ''}`}>
       {showBomb ? <Bomb aria-hidden="true" className={`size-[45%] ${hitBomb ? 'text-[#221057]' : 'text-[#d6d0ff]'}`} /> : showDiamond ? <Gem aria-hidden="true" className="size-[45%] text-white" /> : null}
     </button>
   );
@@ -77,7 +77,7 @@ const MinesBoard = memo(function MinesBoard({ round, gridSize, resultOpen, onRev
   return (
     <section className="flex min-w-0 flex-col items-center gap-5 rounded-[32px] bg-[#3b1d92] p-4 sm:p-6" aria-labelledby="mines-title">
       <h2 id="mines-title" className="text-xl font-semibold">Mines</h2>
-      <div className="grid w-full max-w-[650px] gap-1.5 rounded-[28px] bg-[#2b146d] p-3 sm:gap-2 sm:p-5" style={{ gridTemplateColumns: `repeat(${Math.sqrt(boardSize)}, minmax(0, 1fr))` }}>
+      <div data-mines-board className="grid w-full max-w-[650px] gap-1.5 rounded-[28px] bg-[#2b146d] p-3 sm:gap-2 sm:p-5" style={{ gridTemplateColumns: `repeat(${Math.sqrt(boardSize)}, minmax(0, 1fr))` }}>
         {Array.from({ length: boardSize }, (_, index) => {
           const revealed = round?.revealed.has(index) ?? false;
           const bomb = round?.bombs.has(index) ?? false;
@@ -127,6 +127,7 @@ export function MinesGameScreen() {
       return;
     }
     setBetError('');
+    telemetry.recordBet(bet, game.balance);
     const bombs = createBombs(gridSize, mineCount);
     setGame((current) => ({
       balance: Math.round((current.balance - bet) * 100) / 100,
@@ -189,7 +190,7 @@ export function MinesGameScreen() {
               <Label htmlFor="bet-amount" className="text-white">Bet Amount</Label>
               <div className="relative">
                 <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-slate-500">C$</span>
-                <Input id="bet-amount" type="number" min="0.01" max={game.balance} step="0.01" inputMode="decimal" value={availableBet} onChange={(event) => {
+                <Input id="bet-amount" data-mines-action="bet-amount" type="number" min="0.01" max={game.balance} step="0.01" inputMode="decimal" value={availableBet} onChange={(event) => {
                   const next = event.target.value;
                   setBetAmount(next !== '' && Number(next) > game.balance ? game.balance.toFixed(2) : next);
                   setBetError('');
@@ -238,11 +239,11 @@ export function MinesGameScreen() {
             ) : <p className="text-sm text-white/70">Choose your bet, grid, and bombs to start.</p>}
 
             {playing ? (
-              <Button type="button" variant="secondary" size="lg" disabled={locked || diamondsFound === 0} onClick={cashOut} className="h-11 w-full cursor-pointer text-base">
+              <Button type="button" variant="secondary" size="lg" data-mines-action="cash-out" disabled={locked || diamondsFound === 0} onClick={cashOut} className="h-11 w-full cursor-pointer text-base">
                 {diamondsFound > 0 ? `Cash Out ${money(round.bet * multiplier)}` : 'Reveal a diamond to cash out'}
               </Button>
             ) : (
-              <Button type="button" variant="secondary" size="lg" disabled={locked || game.balance < 0.01} onClick={startRound} className="h-11 w-full cursor-pointer text-base">
+              <Button type="button" variant="secondary" size="lg" data-mines-action="place-bet" disabled={locked || game.balance < 0.01} onClick={startRound} className="h-11 w-full cursor-pointer text-base">
                 {round ? 'Play Again' : 'Place Bet'}
               </Button>
             )}
@@ -296,10 +297,10 @@ export function MinesGameScreen() {
             </div>
           ) : null}
           <DialogFooter className="relative -mx-7 -mb-7 mt-0 gap-2 border-0 bg-transparent px-7 pt-0 pb-7 sm:-mx-8 sm:-mb-8 sm:px-8 sm:pb-8">
-            <DialogClose render={<Button variant="outline" size="lg" className="h-10 flex-1 cursor-pointer border-[#d9d0e8] bg-transparent text-[#24124f] hover:bg-[#f0ebfa]" />}>
+            <DialogClose render={<Button data-mines-action="view-board" variant="outline" size="lg" className="h-10 flex-1 cursor-pointer border-[#d9d0e8] bg-transparent text-[#24124f] hover:bg-[#f0ebfa]" />}>
               View board
             </DialogClose>
-            <Button type="button" size="lg" disabled={locked || game.balance < 0.01} className="h-10 flex-1 cursor-pointer bg-[#4c2c9e] text-white hover:bg-[#3d2284]" onClick={() => {
+            <Button type="button" data-mines-action="play-again" size="lg" disabled={locked || game.balance < 0.01} className="h-10 flex-1 cursor-pointer bg-[#4c2c9e] text-white hover:bg-[#3d2284]" onClick={() => {
               setGame((current) => ({ ...current, resultOpen: false }));
               startRound();
             }}>
