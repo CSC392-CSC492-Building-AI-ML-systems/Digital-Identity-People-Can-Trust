@@ -29,7 +29,7 @@ if _PROJECT_ROOT not in sys.path:
 
 from zkp import user_identaty_util, zkp_util
 from modelVF import configs as cfg
-from modelVF import owner_profile
+from modelVF.inference import owner_profile
 
 
 def _setting(name, default):
