@@ -7,3 +7,6 @@ __pycache__/
 xkp/venv/
 .venv/
 zkp/keys/
+modelVF/owner_population_fl.json
+*.db
+data/

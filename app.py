@@ -2,12 +2,13 @@
 
 Coordinates document verification sessions, the telemetry session lifecycle,
 HMAC-SHA256 checks on every telemetry message, and the owner-profile handoff
-detector (``modelVF/owner_profile.py``).
+detector (``modelVF.inference.owner_profile``).
 
 Monitoring works inside one session only. The first rounds of play teach the
 detector how this player clicks and bets; every later action is compared with
 that profile, and the session is stopped when play no longer looks like the
-same person. Nothing about a player's behaviour is kept after the session ends.
+same person. Normal session ends may submit a privatized profile summary to the
+population FL server; raw clicks and bets are wiped and never stored.
 """
 
 from pathlib import Path
@@ -27,9 +28,16 @@ _PROJECT_ROOT = str(Path(__file__).resolve().parent)
 if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
+import requests
+
 from zkp import user_identaty_util, zkp_util
 from modelVF import configs as cfg
 from modelVF.inference import owner_profile
+from modelVF.federated_learning.population_fl import (
+    privatize_profile,
+    profile_from_jsonable,
+    profile_to_jsonable,
+)
 
 
 def _setting(name, default):
@@ -163,7 +171,51 @@ def _retire_verification(session, user_id):
         verification_sessions.pop(verification_id, None)
 
 
-def _new_telemetry_session(verification_id, hmac_secret):
+def _fetch_population_fl_bundle():
+    """Pull the latest population (+ threshold) from the population FL server.
+
+    Falls back to the process-wide base population when the FL server is down.
+    Returns ``(population, threshold, fl_round)`` where ``fl_round`` is ``-1``
+    if the server could not be reached.
+    """
+    try:
+        resp = requests.get(
+            f"{cfg.FL_SERVER_URL}{cfg.FL_MODEL_ENDPOINT}",
+            timeout=cfg.FL_REQUEST_TIMEOUT_GET,
+        )
+        if resp.status_code == 200:
+            payload = resp.json()
+            players = payload.get("population") or []
+            population = [profile_from_jsonable(p) for p in players]
+            population = [p for p in population if p]
+            if population:
+                threshold = float(payload.get("threshold", cfg.OWNER_ALERT_THRESHOLD))
+                return population, threshold, int(payload.get("fl_round", 0))
+    except Exception:
+        pass
+    return POPULATION, float(cfg.OWNER_ALERT_THRESHOLD), -1
+
+
+def _submit_population_fl(profile, max_score=None):
+    """Send a privatized profile summary to the population FL server."""
+    try:
+        private = privatize_profile(profile)
+        resp = requests.post(
+            f"{cfg.FL_SERVER_URL}{cfg.FL_SUBMIT_ENDPOINT}",
+            json={
+                "profile": profile_to_jsonable(private),
+                "max_score": max_score,
+            },
+            timeout=cfg.FL_REQUEST_TIMEOUT_POST,
+        )
+        if resp.status_code == 200:
+            return resp.json()
+        return {"status": "fl_reject", "http_status": resp.status_code}
+    except Exception:
+        return {"status": "fl_server_unreachable"}
+
+
+def _new_telemetry_session(verification_id, hmac_secret, population, threshold, fl_round):
     """Fresh per-session state: enrolment buffer, then the owner detector."""
     return {
         "status": "verified",
@@ -175,6 +227,13 @@ def _new_telemetry_session(verification_id, hmac_secret):
         "visits": [[]],
         "visit_has_bet": False,
         "enrolled_measurements": 0,
+        # Frozen for the whole session (avoids mid-session population swaps).
+        "population": population,
+        "threshold": threshold,
+        "fl_round": fl_round,
+        # Summary kept for population-FL submit on a normal end.
+        "enrolled_profile": None,
+        "max_score": 0.0,
         # owner_profile.OwnerSession once enrolment is complete.
         "owner": None,
     }
@@ -324,6 +383,10 @@ def start_session():
     data = request.get_json(silent=True) or {}
     verification_id = data.get('verification_session_id')
 
+    # Fetch before taking the sessions lock so a slow FL server cannot stall
+    # unrelated verification work. Each session freezes this copy for its life.
+    population, threshold, fl_round = _fetch_population_fl_bundle()
+
     # Check, replace and insert in one locked step, so two concurrent starts
     # (React StrictMode) can never leave two live sessions.
     with _sessions_lock:
@@ -344,7 +407,9 @@ def start_session():
         verification['telemetry_user_id'] = user_id
         verification['starts'] = verification.get('starts', 0) + 1
         zkp_proof = verification['proof']
-        active_sessions[user_id] = _new_telemetry_session(verification_id, hmac_secret)
+        active_sessions[user_id] = _new_telemetry_session(
+            verification_id, hmac_secret, population, threshold, fl_round
+        )
 
     if previous is not None:
         with previous["lock"]:
@@ -355,6 +420,7 @@ def start_session():
         "user_id": user_id,
         "hmac_secret": hmac_secret,
         "zkp_proof": zkp_proof,
+        "fl_round": fl_round,
     }), 200
 
 
@@ -400,7 +466,12 @@ def _record_action(session, timestamp, message, is_bet):
             measured = sum(len(visit) for visit in finished)
             if len(finished) >= ENROLL_VISITS and measured >= ENROLL_MIN_MEASUREMENTS:
                 profile = owner_profile.build_profile(finished)
-                session["owner"] = owner_profile.OwnerSession.for_owner(profile, POPULATION)
+                session["enrolled_profile"] = profile
+                session["owner"] = owner_profile.OwnerSession.for_owner(
+                    profile,
+                    session.get("population") or POPULATION,
+                    threshold=session.get("threshold"),
+                )
                 # Only the summary profile is needed from here on.
                 for visit in session["visits"]:
                     visit.clear()
@@ -418,7 +489,9 @@ def _record_action(session, timestamp, message, is_bet):
         return
 
     for channel, value in observations:
-        session["owner"].update(channel, value)
+        score = session["owner"].update(channel, value)
+        if score is not None:
+            session["max_score"] = max(float(session.get("max_score") or 0.0), float(score))
 
 
 @app.route('/api/telemetry/action', methods=['POST'])
@@ -535,9 +608,22 @@ def end_session():
             return jsonify({"error": "Session not found."}), 404
         del active_sessions[user_id]
 
+    fl_status = {"status": "skipped_unverified_or_empty"}
     with session["lock"]:
+        # Only normally finished, fully enrolled sessions contribute.
+        if (
+            session.get("status") != "stopped"
+            and session.get("enrolled_profile")
+        ):
+            fl_status = _submit_population_fl(
+                session["enrolled_profile"],
+                max_score=session.get("max_score"),
+            )
         _wipe_session(session)
-    return jsonify({"message": "Session successfully wiped and terminated."}), 200
+    return jsonify({
+        "message": "Session successfully wiped and terminated.",
+        "federated_update": fl_status,
+    }), 200
 
 
 if __name__ == '__main__':

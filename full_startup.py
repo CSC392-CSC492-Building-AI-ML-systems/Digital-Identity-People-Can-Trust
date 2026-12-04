@@ -17,7 +17,7 @@ Steps:
   3. Install the demo UI's npm packages (npm ci).
   4. Run the zkp unit tests (failures are reported, not fatal).
   5. Check that the model's population file exists.
-  6. Start the Flask API and the demo UI.
+  6. Start the population FL server, the Flask API, and the demo UI.
   7. Smoke-test the API, print the URLs, and stop everything on Ctrl+C.
 
 Logs are written to ./logs/. Uses only the Python standard library.
@@ -451,6 +451,21 @@ def main():
 
     services = Services()
     try:
+        say("Starting population FL server")
+        fl_log = LOG_DIR / "population_fl.log"
+        fl = services.start(
+            "population_fl",
+            [python, str(ROOT / "modelVF" / "federated_learning" / "population_fl_server.py")],
+            fl_log,
+        )
+        # FL is optional at runtime (app falls back to the base population), but
+        # fail loudly if the process exits immediately.
+        time.sleep(0.8)
+        if fl.poll() is not None:
+            die(f"Population FL server exited during start-up - see logs/population_fl.log\n"
+                f"{tail(fl_log)}")
+        ok("Population FL server running")
+
         say(f"Starting Flask API on {host}:{port}")
         # Flask CLI with debugger and reloader off (app.py's debug=True is for development only).
         api = services.start("api", [python, "-m", "flask", "--app", "app", "run", "--host", host,

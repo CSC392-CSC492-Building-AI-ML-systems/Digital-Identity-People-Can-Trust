@@ -5,6 +5,7 @@ differential privacy hyperparameter, federated learning setting, and server port
 is defined here so modules avoid scattered magic values.
 """
 
+import math
 from pathlib import Path
 
 # --- Directory & File Paths ---
@@ -147,7 +148,27 @@ BASELINE_EMA_ALPHA = 0.05
 OWNER_ALERT_THRESHOLD = 5.2887922661907565
 # "Other players" profiles (no identities), built by build_owner_population.py.
 OWNER_POPULATION_PATH = MODEL_VF_DIR / "owner_population.json"
+# Learned population from population-FL rounds (does not overwrite the team base file).
+OWNER_POPULATION_FL_PATH = MODEL_VF_DIR / "owner_population_fl.json"
 DP_FLUSH_WINDOW_INTERVAL = 4
+
+# --- Population Federated Learning (owner-profile summaries, not CNN weights) ---
+# Normal sessions submit a clipped+noised profile; the FL server blends them into
+# OWNER_POPULATION_FL_PATH. Threshold FL is intentionally not enabled yet.
+FL_POPULATION_ROUND_SIZE = 5  # use 20–50 for stricter demos; 5 keeps local smoke easy
+FL_POPULATION_BLEND = 0.35  # weight of new cluster mean vs existing slot
+FL_POPULATION_NOISE_STD = 0.05  # Gaussian noise on log-space centre/spread
+FL_POPULATION_COUNT_VALUE = 1  # drop real counts; store a constant after privatize
+# Clip ranges are in the same log units as owner_profile measurements.
+FL_PROFILE_CLIP = {
+    "hold": (math.log(20.0), math.log(2000.0)),
+    "approach_tile": (math.log(50.0), math.log(30000.0)),
+    "approach_bet-amount": (math.log(50.0), math.log(30000.0)),
+    "approach_place-bet": (math.log(50.0), math.log(30000.0)),
+    "approach_cash-out": (math.log(50.0), math.log(30000.0)),
+    "approach_play-again": (math.log(50.0), math.log(30000.0)),
+    "wager": (-8.0, 0.0),
+}
 
 # --- Local Differential Privacy (DP-SGD) ---
 DP_LOCAL_LR = 0.0005
