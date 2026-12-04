@@ -36,11 +36,11 @@ Your browser uses **click timing and bets** to learn how you usually play. The m
 
 | Step | What you do | What we keep |
 |---|---|---|
-| 1. Start | Sign in and scan the QR code with your phone | Account credentials and a random, short-lived verification code |
+| 1. Start | Sign in and scan the QR code with your phone | A username, a password hash and a short-lived verification code |
 | 2. Verify | Take a photo of the back of your licence | Nothing. The photo is read in memory and discarded |
 | 3. Get your credential | Wait a few seconds | A signed "19+" credential with no personal details |
 | 4. Play | Play as normal | A profile of your usual play, saved on this browser |
-| 5. If play is stopped | Reload and verify again with your licence | Nothing new |
+| 5. If play is paused | Reload and verify again with your licence | Nothing new |
 
 ## Who it's for
 
@@ -52,19 +52,21 @@ Your browser uses **click timing and bets** to learn how you usually play. The m
 
 - **Collect the least.** We need a yes/no answer about age. We do not need your name or address.
 - **Explain every step.** Plain-language prompts tell players what is read, what is kept and why.
-- **Fail gently.** A stopped session leads to re-verification, not a lockout.
+- **Fail gently.** A paused session leads to re-verification, not a lockout.
 - **Follow the local law.** The legal age comes from the operator's province (19 in Ontario, 18 in Alberta, Manitoba and Quebec), set with one setting.
 - **Be honest about limits.** Our credential is a signed "19+" statement, not a cryptographic zero-knowledge proof, and we say so.
 
 ## Try it
 
+You need Python 3.10 or newer (3.13 recommended). Then run one file:
+
 | macOS / Linux | Windows |
 |---|---|
-| `./full_startup.sh` | `full_startup.bat` |
+| `python3 full_startup.py` | `py full_startup.py` (or double-click it) |
 
-One command does everything. It finds or offers to install Python and Node.js, sets up the environment, runs the tests, and starts the API, the federated-learning server and the demo casino. Then it prints the address to open. To test with a real phone on the same Wi-Fi, add `--lan`. To set up only the Python environment, run `python3 setup_venv.py` (or `py -3 setup_venv.py` on Windows).
+It does everything else: it checks for Node.js and offers to install it, sets up the environment, runs the tests, and starts the API, the federated-learning server and the demo casino. Then it prints the address to open. Open that address on your computer; your phone scans the QR code it shows, so both need to be on the same Wi-Fi (campus Wi-Fi often blocks this; a phone hotspot works).
 
-Technical details for reviewers are in **[technical_notes.md](technical_notes.md)**.
+Technical details for reviewers are in **[technical_notes.md](technical_notes.md)**. The API for front-end developers is in **[note.md](note.md)**.
 
 ## The team
 

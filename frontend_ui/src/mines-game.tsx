@@ -7,7 +7,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Input } from './components/ui/input';
 import { Label } from './components/ui/label';
 import { Slider } from './components/ui/slider';
-import { logoutUser } from './lib/auth';
+import { logoutUser, readAuthSession } from './lib/auth';
 import { useTelemetry, VERIFICATION_STORAGE_KEY } from './telemetry/use-telemetry';
 
 type Round = {
@@ -108,6 +108,7 @@ export function MinesGameScreen() {
   const [betError, setBetError] = useState('');
   const navigate = useNavigate();
   const telemetry = useTelemetry();
+  const auth = readAuthSession();
   const locked = telemetry.status !== 'active';
   const { canPlay } = telemetry;
 
@@ -191,7 +192,8 @@ export function MinesGameScreen() {
               {telemetry.hasSavedProfile ? 'Using your saved profile on this device' : 'Learning your play on this device'}
             </p>
           ) : null}
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            {auth ? <p className="text-sm text-white/75">Signed in as <strong className="text-white">{auth.username}</strong></p> : null}
             <p className="text-sm text-white/75">Balance <strong className="text-base text-white">{money(game.balance)}</strong></p>
             <Button type="button" variant="ghost" className="text-white hover:bg-white/10 hover:text-white" onClick={() => {
               logoutUser();

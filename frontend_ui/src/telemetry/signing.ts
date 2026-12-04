@@ -1,7 +1,7 @@
 /**
- * HMAC-SHA256 signing for owner-profile actions.
+ * HMAC-SHA256 signing for device-side session termination.
  *
- * Must stay byte-for-byte compatible with `submit_owner_action` in app.py, which
+ * Must stay byte-for-byte compatible with `_end_request_is_authentic` in app.py, which
  * verifies `hmac.new(hmac_secret.encode('utf-8'), f"owner:{payload}", sha256)`.
  */
 
@@ -20,7 +20,7 @@ export function importHmacKey(secret: string): Uint8Array {
   return encoder.encode(secret);
 }
 
-// Sign an owner-profile action (a JSON string); return a 64-character lowercase hex.
+// Sign a session-end message and return its lowercase hex digest.
 export function signOwnerPayload(key: Uint8Array, payload: string): string {
   return bytesToHex(hmac(sha256, key, encoder.encode(`owner:${payload}`)));
 }

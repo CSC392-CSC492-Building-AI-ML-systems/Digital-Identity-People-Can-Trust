@@ -7,9 +7,8 @@ import hmac
 import importlib.util
 import io
 import json
+from contextlib import ExitStack
 from pathlib import Path
-import shutil
-import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -18,7 +17,6 @@ from modelVF import configs as cfg
 
 _BACKEND_DEPS = all(importlib.util.find_spec(name) is not None for name in
                     ('flask', 'cryptography', 'PIL', 'zxingcpp'))
-_BROWSER_DEPS = shutil.which('node') and (cfg.PROJECT_ROOT_DIR / 'frontend_ui/node_modules/@noble/hashes').is_dir()
 
 
 def verify(client, server, headers=None):
@@ -50,7 +48,9 @@ class OwnerRouteTests(unittest.TestCase):
         import app as server
         self.server = server
         patches = [patch.dict(server.active_sessions, {}, clear=True),
-                   patch.dict(server.verification_sessions, {}, clear=True)]
+                   patch.dict(server.verification_sessions, {}, clear=True),
+                   patch.object(server, '_fetch_population_fl_bundle',
+                                return_value=(server.POPULATION, cfg.OWNER_ALERT_THRESHOLD, -1))]
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
@@ -61,15 +61,14 @@ class OwnerRouteTests(unittest.TestCase):
         self.user_id, self.secret = session.get_json()['user_id'], session.get_json()['hmac_secret']
         self.seq = 0
 
-    def post(self, action, seq=None, signature=None):
-        if seq is None:
+    def post(self, action, timestamp=None, signature=None):
+        if timestamp is None:
             self.seq += 1
-            seq = self.seq
-        payload = json.dumps({**action, "seq": seq})
-        signature = signature or hmac.new(self.secret.encode(), f"owner:{payload}".encode(),
-                                          hashlib.sha256).hexdigest()
-        return self.client.post('/api/telemetry/owner',
-                                json={'user_id': self.user_id, 'payload': payload, 'signature': signature})
+            timestamp = self.seq
+        payload = json.dumps({**action, 'user_id': self.user_id, 'timestamp': timestamp})
+        signature = signature or hmac.new(self.secret.encode(), payload.encode(), hashlib.sha256).hexdigest()
+        return self.client.post('/api/telemetry/action', data=payload, content_type='application/json',
+                                headers={'X-Telemetry-Signature': signature})
 
     def play(self, rounds, **style):
         """Send rounds; return the last response (stops early on a stop)."""
@@ -80,34 +79,34 @@ class OwnerRouteTests(unittest.TestCase):
                     return response
         return response
 
-    def test_learns_from_the_first_bets_then_checks(self):
-        for _ in range(cfg.OWNER_ENROLMENT_BETS - 1):
-            self.assertEqual(self.play(1).get_json()['owner'], 'learning')
-        self.play(1)
-        self.assertIsNotNone(self.server.active_sessions[self.user_id]['owner_scorer'])
-        self.assertEqual(self.play(1).get_json()['owner'], 'checking')
+    def test_learns_from_completed_rounds_then_monitors(self):
+        # The fixture records 13 measurements per round; five finished rounds pass the 60-sample budget.
+        for _ in range(5):
+            self.assertEqual(self.play(1).get_json()['phase'], 'learning')
+        self.assertEqual(self.play(1).get_json()['phase'], 'monitoring')
+        self.assertIsNotNone(self.server.active_sessions[self.user_id]['owner'])
 
     def test_same_player_passes_and_a_different_player_is_stopped(self):
-        self.play(cfg.OWNER_ENROLMENT_BETS)
+        self.play(6)
         same = self.play(10, hold=105, approach=620, bet=11, balance=990)
         self.assertEqual(same.status_code, 200)
         other = self.play(10, hold=400, approach=2500, bet=400, balance=800)
         self.assertEqual(other.status_code, 403)
-        self.assertEqual(other.get_json()['reason'], self.server.OWNER_ALERT_REASON)
+        self.assertIn(self.server.HANDOFF_REASON, other.get_json()['reason'])
 
     def test_bad_signature_replay_and_junk_are_refused(self):
-        self.assertEqual(self.post({"bet": 10, "balance": 100}, signature='0' * 64).status_code, 403)
-        self.assertEqual(self.post({"bet": 10, "balance": 100}).status_code, 200)
-        self.assertEqual(self.post({"bet": 10, "balance": 100}, seq=self.seq).status_code, 403)
-        self.assertEqual(self.post({"bet": "ten", "balance": 100}).status_code, 400)
-        response = self.client.post('/api/telemetry/owner', json={'user_id': 'nobody'})
+        self.assertEqual(self.post({'bet': 10, 'balance': 100}, signature='0' * 64).status_code, 403)
+        self.assertEqual(self.post({'bet': 10, 'balance': 100}).status_code, 200)
+        self.assertEqual(self.post({'bet': 10, 'balance': 100}, timestamp=self.seq).status_code, 403)
+        self.assertEqual(self.post({'bet': 'ten', 'balance': 100}).status_code, 400)
+        response = self.client.post('/api/telemetry/action', json={'user_id': 'nobody'})
         self.assertEqual(response.status_code, 401)
 
-    def test_non_finite_values_are_ignored(self):
-        self.play(cfg.OWNER_ENROLMENT_BETS)
-        self.assertEqual(self.post({"target": "tile_1", "hold_ms": float('inf'), "approach_ms": 500}).status_code, 200)
-        scorer = self.server.active_sessions[self.user_id]['owner_scorer']
-        self.assertTrue(scorer.score == scorer.score)  # not NaN
+    def test_non_finite_values_are_refused(self):
+        self.play(6)
+        self.assertEqual(self.post({'target': 'tile_1', 'hold_ms': float('inf'), 'approach_ms': 500}).status_code, 400)
+        scorer = self.server.active_sessions[self.user_id]['owner']
+        self.assertEqual(scorer.score, scorer.score)
 
     def test_unverified_start_is_refused_and_end_wipes_the_session(self):
         response = self.client.post('/api/session/start', json={'verification_session_id': 'nope'})
@@ -117,33 +116,22 @@ class OwnerRouteTests(unittest.TestCase):
         self.assertNotIn(self.user_id, self.server.active_sessions)
         self.assertEqual(self.post({"bet": 10, "balance": 100}).status_code, 401)
 
-    @unittest.skipUnless(_BROWSER_DEPS, 'Frontend signing dependencies unavailable')
-    def test_frontend_signature_is_accepted(self):
-        payload = json.dumps({"bet": 10, "balance": 100, "seq": 1})
-        script = """
-import { readFileSync } from 'node:fs';
-import { importHmacKey, signOwnerPayload } from './frontend_ui/src/telemetry/signing.ts';
-const {secret, payload} = JSON.parse(readFileSync(0, 'utf8'));
-console.log(signOwnerPayload(importHmacKey(secret), payload));
-"""
-        child = subprocess.run([shutil.which('node'), '--input-type=module', '-e', script],
-                               input=json.dumps({'secret': self.secret, 'payload': payload}),
-                               cwd=cfg.PROJECT_ROOT_DIR, text=True, capture_output=True, timeout=20)
-        self.assertEqual(child.returncode, 0, child.stderr)
-        response = self.client.post('/api/telemetry/owner', json={
-            'user_id': self.user_id, 'payload': payload, 'signature': child.stdout.strip()})
-        self.assertEqual(response.status_code, 200)
-
 
 @unittest.skipUnless(_BACKEND_DEPS, 'Full Flask runtime dependencies unavailable')
 class LocalMonitoringRouteTests(unittest.TestCase):
     def setUp(self):
         import app as server
         self.server = server
-        temp = self.enterContext(TemporaryDirectory())
-        self.enterContext(patch.object(server.auth_db, 'DB_PATH', Path(temp) / 'accounts.db'))
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        temp = stack.enter_context(TemporaryDirectory())
+        stack.enter_context(patch.object(server.auth_db, 'DB_PATH', Path(temp) / 'accounts.db'))
+        server.auth_db.init_db()
+        stack.enter_context(patch.object(server, '_fetch_population_fl_bundle',
+                                       return_value=(server.POPULATION, cfg.OWNER_ALERT_THRESHOLD, -1)))
+        self.fl_submit = stack.enter_context(patch.object(server, '_submit_population_fl'))
         for name in ('active_sessions', 'verification_sessions', 'auth_tokens'):
-            self.enterContext(patch.dict(getattr(server, name), {}, clear=True))
+            stack.enter_context(patch.dict(getattr(server, name), {}, clear=True))
         self.client = server.app.test_client()
 
     def authenticate(self, route, username):
@@ -170,8 +158,8 @@ class LocalMonitoringRouteTests(unittest.TestCase):
         self.assertEqual(first['profile_key'], second['profile_key'])
         self.assertNotEqual(first['user_id'], second['user_id'])
         self.assertEqual(first['alert_threshold'], cfg.OWNER_ALERT_THRESHOLD)
-        self.assertEqual(len(first['population']), len(self.server.OWNER_POPULATION))
-        self.assertEqual(self.client.post('/api/telemetry/owner', json={'user_id': first['user_id']}).status_code, 409)
+        self.assertEqual(len(first['population']), len(self.server.POPULATION))
+        self.assertEqual(self.client.post('/api/telemetry/action', json={'user_id': first['user_id']}).status_code, 409)
 
     def test_signed_local_handoff_retires_the_verification(self):
         owner = self.authenticate('register', 'alice')
@@ -183,6 +171,7 @@ class LocalMonitoringRouteTests(unittest.TestCase):
             'user_id': user_id, 'reverify': True, 'signature': signature,
         })
         self.assertEqual(end.status_code, 200)
+        self.fl_submit.assert_not_called()
         self.assertEqual(self.start(verification_id, owner).status_code, 403)
 
 

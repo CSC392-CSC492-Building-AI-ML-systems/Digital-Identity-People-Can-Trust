@@ -1,0 +1,4 @@
+{"event":"operator_start","t_ms":0,"actor_persona_id":"persona_097","under_19":false,"operator_changed":false}
+{"event":"operator_start","t_ms":4949,"actor_persona_id":"persona_013","under_19":true,"operator_changed":true}
+{"event":"selection_trial","t_ms":6267,"intended_target":"tile_2","misclick":false}
+{"event":"selection_trial","t_ms":7409,"intended_target":"tile_42","misclick":false}

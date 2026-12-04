@@ -10,15 +10,9 @@
  * - bet: the bet and the balance before it
  */
 
-import type { SessionCredentials } from './client.ts';
-import { importHmacKey, signOwnerPayload } from './signing.ts';
-
 export type OwnerAction =
     | { target: string; hold_ms: number | null; approach_ms: number | null }
     | { bet: number; balance: number };
-
-const MAX_QUEUE = 50;
-const MAX_NETWORK_FAILURES = 3;
 
 // The control a pointer event hit, named like the dataset: "place-bet", "tile_7",
 // "board_gap", ... or null for anything the dataset did not record.
@@ -53,84 +47,5 @@ export class ClickTimer {
         if (!pressed) return null;
         const hold = pressed.target === target && t > pressed.t ? Math.round(t - pressed.t) : null;
         return { target: pressed.target, hold_ms: hold, approach_ms: pressed.approach };
-    }
-}
-
-// Sends signed, numbered actions one at a time to /api/telemetry/owner.
-export class OwnerClient {
-    private queue: OwnerAction[] = [];
-    private sending = false;
-    private isStopped = false;
-    private failures = 0;
-    private seq = 0;
-    private readonly key: Uint8Array;
-    private readonly session: SessionCredentials;
-    private readonly onStop: (reason: string) => void;
-    private readonly fetchFn: typeof fetch;
-
-    constructor(
-        session: SessionCredentials,
-        onStop: (reason: string) => void,
-        // Wrapped, not `= fetch`, so fetch is never called with `this` set to the client.
-        fetchFn: typeof fetch = (input, init) => fetch(input, init),
-    ) {
-        this.session = session;
-        this.onStop = onStop;
-        this.fetchFn = fetchFn;
-        this.key = importHmacKey(session.hmacSecret);
-    }
-
-    send(action: OwnerAction): void {
-        if (this.isStopped) return;
-        if (this.queue.length >= MAX_QUEUE) this.queue.shift();
-        this.queue.push(action);
-        void this.drain();
-    }
-
-    stop(): void {
-        this.isStopped = true;
-        this.queue = [];
-    }
-
-    private async drain(): Promise<void> {
-        if (this.sending) return;
-        this.sending = true;
-        try {
-            while (!this.isStopped && this.queue.length > 0) await this.post(this.queue.shift()!);
-        } finally {
-            this.sending = false;
-        }
-    }
-
-    private async post(action: OwnerAction): Promise<void> {
-        this.seq += 1;
-        const payload = JSON.stringify({ ...action, seq: this.seq });
-        let response: Response;
-        try {
-            response = await this.fetchFn('/api/telemetry/owner', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    user_id: this.session.userId,
-                    payload,
-                    signature: signOwnerPayload(this.key, payload),
-                }),
-            });
-        } catch (err) {
-            console.warn('Owner action failed to send:', err);
-            this.failures += 1;
-            if (this.failures >= MAX_NETWORK_FAILURES) this.fail('Lost connection to the server.');
-            return;
-        }
-        this.failures = 0;
-        if (response.status === 200) return;
-        const body = await response.json().catch(() => ({}));
-        this.fail(typeof body?.reason === 'string' && body.reason ? body.reason : 'Session stopped.');
-    }
-
-    private fail(reason: string): void {
-        if (this.isStopped) return;
-        this.stop();
-        this.onStop(reason);
     }
 }

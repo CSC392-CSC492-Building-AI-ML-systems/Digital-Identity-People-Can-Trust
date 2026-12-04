@@ -28,6 +28,7 @@ except ImportError:
     tk = None
     ImageTk = None
 from . import config
+from datetime import datetime
 from io import BytesIO
 import os
 import re
@@ -41,34 +42,67 @@ def get_identaty(id_type):
     else:
         raise ValueError(f"Unsupported identity type: {id_type}")
 
-def _parse_aamva_barcode(barcode_text):
+# AAMVA separates data elements with LF, but scanners also return CR, CRLF or
+# the record separator (0x1E). The first element of a subfile follows its
+# two-letter type ("DL" or "ID") directly.
+_AAMVA_ELEMENT = r'(?:^|(?<=[\r\n\x1e])|(?<=DL)|(?<=ID)){code}([^\r\n\x1e]*)'
+
+# Header of an AAMVA payload: "ANSI " (or "AAMVA" on older cards) + issuer number.
+_AAMVA_HEADER = re.compile(r'(?:ANSI|AAMVA)\s*\d{6,}')
+
+def _aamva_element(barcode_text, *codes):
     """
-    Parses the AAMVA-standard PDF417 barcode text to extract name and DOB using Regex.
-    This bypasses all line-ending and terminal formatting bugs.
+    Returns the value of the first AAMVA element found among ``codes``.
+    Values are read only up to the end of their own line.
     """
-    data = {
-        "first_name": "Unknown",
-        "last_name": "Unknown",
-        "birth_date": "Unknown"
-    }
-    
-    # Hunt for Last Name (DCS followed by uppercase letters, hyphens, or spaces)
-    last_name_match = re.search(r'DCS([A-Z\-\s]+)', barcode_text)
-    if last_name_match:
-        data["last_name"] = last_name_match.group(1).strip()
-        
-    # Hunt for First Name (DAC or DCT followed by uppercase letters, hyphens, or spaces)
-    first_name_match = re.search(r'(?:DAC|DCT)([A-Z\-\s]+)', barcode_text)
-    if first_name_match:
-        data["first_name"] = first_name_match.group(1).strip()
-        
-    # Hunt for Date of Birth (DBB followed by exactly 8 digits)
-    dob_match = re.search(r'DBB(\d{8})', barcode_text)
-    if dob_match:
-        raw_date = dob_match.group(1)
-        # Format YYYYMMDD to YYYY-MM-DD
-        data["birth_date"] = f"{raw_date[:4]}-{raw_date[4:6]}-{raw_date[6:]}"
-                
+    for code in codes:
+        match = re.search(_AAMVA_ELEMENT.format(code=code), barcode_text, re.MULTILINE)
+        if match and match.group(1).strip():
+            return match.group(1).strip()
+    return None
+
+def _aamva_date(digits):
+    """
+    Converts an AAMVA date to YYYY-MM-DD. Canadian cards use CCYYMMDD and US
+    cards use MMDDCCYY; the valid reading is used. Returns None if neither is.
+    """
+    candidates = ((digits[:4], digits[4:6], digits[6:8]),   # CCYYMMDD
+                  (digits[4:8], digits[:2], digits[2:4]))   # MMDDCCYY
+    for year, month, day in candidates:
+        try:
+            parsed = datetime(int(year), int(month), int(day))
+        except ValueError:
+            continue
+        if 1900 <= parsed.year <= datetime.now().year:
+            return parsed.strftime("%Y-%m-%d")
+    return None
+
+def _parse_aamva_barcode(barcode_text, include_names=True):
+    """
+    Parses the AAMVA-standard PDF417 barcode text.
+
+    Each element is anchored to the start of its line, so a value can no
+    longer run into the next field, and an element code inside a name
+    (e.g. "DAC" in "DACOSTA") is not mistaken for a field.
+    Callers that only need an age decision pass include_names=False so the
+    name is never extracted.
+    """
+    data = {"birth_date": "Unknown"}
+
+    # Date of Birth (DBB). The value is digits only, so if the line-anchored
+    # lookup fails it is safe to search for "DBB" + 8 digits anywhere.
+    raw_date = _aamva_element(barcode_text, "DBB")
+    if not raw_date or not re.match(r'\d{8}', raw_date):
+        loose = re.search(r'DBB(\d{8})', barcode_text)
+        raw_date = loose.group(1) if loose else None
+    birth_date = _aamva_date(raw_date[:8]) if raw_date else None
+    if birth_date:
+        data["birth_date"] = birth_date
+
+    if include_names:
+        data["last_name"] = _aamva_element(barcode_text, "DCS") or "Unknown"
+        data["first_name"] = _aamva_element(barcode_text, "DAC", "DCT") or "Unknown"
+
     return data
 
 def extract_identity_from_image(image_bytes):
@@ -105,8 +139,8 @@ def extract_identity_from_image(image_bytes):
                 continue
             decoded_pdf417 = True
             # Do not infer a birth date from an unfamiliar PDF417 payload.
-            if re.search(r'ANSI\s*\d{6,}', result.text):
-                identity = _parse_aamva_barcode(result.text)
+            if _AAMVA_HEADER.search(result.text):
+                identity = _parse_aamva_barcode(result.text, include_names=False)
                 if identity['birth_date'] != 'Unknown':
                     return {'status': 'supported', 'identity': identity}
         return None
@@ -182,7 +216,9 @@ def _get_from_drivers_license():
     left_frame.pack(side=tk.LEFT, fill=tk.Y)
     left_frame.pack_propagate(False)
     
-    instructions = config.UI_SIDEBAR_TEXT + "\n\n(Dev: Press 'D' to mock scan)"
+    instructions = config.UI_SIDEBAR_TEXT
+    if config.DESKTOP_DEV_OVERRIDE:
+        instructions += "\n\n(Dev: Press 'D' to mock scan)"
     info_label = tk.Label(
         left_frame, 
         text=instructions, 
@@ -204,10 +240,10 @@ def _get_from_drivers_license():
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
     
+    # Only the back of the card is captured; the front (photo, address,
+    # licence number) is never needed for an age decision.
     state = {
-        "step": "front",
-        "front_img": None,
-        "back_img": None,
+        "step": "back",
         "result_data": None
     }
 
@@ -232,24 +268,18 @@ def _get_from_drivers_license():
         if not ret:
             return
             
-        if state["step"] == "front":
-            state["front_img"] = frame
-            info_label.config(text="FRONT CAPTURED.\n\nNow show the BACK of the license.\n\nPress 'SPACE' to capture.")
-            state["step"] = "back"
-            
-        elif state["step"] == "back":
-            state["back_img"] = frame
+        if state["step"] == "back":
             info_label.config(text="BACK CAPTURED.\n\nEnhancing and Scanning...")
             root.update()
             
-            gray = cv2.cvtColor(state["back_img"], cv2.COLOR_BGR2GRAY)
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
             clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8,8))
             enhanced = clahe.apply(gray)
             
             # Read all barcodes
             results = zxingcpp.read_barcodes(enhanced)
             if not results:
-                results = zxingcpp.read_barcodes(state["back_img"])
+                results = zxingcpp.read_barcodes(frame)
             
             valid_payload = None
             if results:
@@ -260,23 +290,20 @@ def _get_from_drivers_license():
                         break
             
             if valid_payload:
-                state["result_data"] = _parse_aamva_barcode(valid_payload)
+                state["result_data"] = _parse_aamva_barcode(valid_payload, include_names=False)
                 state["step"] = "done"
             else:
                 info_label.config(text="ERROR:\nNo PDF417 barcode detected.\n\nMove back slightly to allow autofocus.\nPress 'SPACE' to try again.")
 
     def dev_override(event=None):
         """Bypasses the camera and injects valid data for testing ZKP flows."""
-        state["result_data"] = {
-            "first_name": "TestUser",
-            "last_name": "Ontario",
-            "birth_date": "1999-05-15"
-        }
+        state["result_data"] = {"birth_date": "1999-05-15"}
         state["step"] = "done"
 
     root.bind('<space>', capture_image)
-    root.bind('d', dev_override)
-    root.bind('D', dev_override)
+    if config.DESKTOP_DEV_OVERRIDE:
+        root.bind('d', dev_override)
+        root.bind('D', dev_override)
     
     update_frame()
     root.mainloop()

@@ -5,8 +5,8 @@ Rigorous test suite for asymmetric zkp_util.py functions and W3C VC toggling.
 
 import unittest
 from datetime import datetime, timedelta
-import config
-from zkp_util import (
+from zkp import config
+from zkp.zkp_util import (
     generate_keypair,
     generate_secure_nonce, 
     validate_dob_format, 
