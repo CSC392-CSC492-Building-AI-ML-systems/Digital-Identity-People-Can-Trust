@@ -7,7 +7,8 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Input } from './components/ui/input';
 import { Label } from './components/ui/label';
 import { Slider } from './components/ui/slider';
-import { useTelemetry } from './telemetry/use-telemetry';
+import { logoutUser } from './lib/auth';
+import { useTelemetry, VERIFICATION_STORAGE_KEY } from './telemetry/use-telemetry';
 
 type Round = {
   size: number;
@@ -107,10 +108,12 @@ export function MinesGameScreen() {
   const [betError, setBetError] = useState('');
   const navigate = useNavigate();
   const telemetry = useTelemetry();
-  const locked = telemetry.status === 'stopped';
+  const locked = telemetry.status !== 'active';
+  const { canPlay } = telemetry;
 
   useEffect(() => {
     if (telemetry.status === 'unverified') navigate('/verify-age', { replace: true });
+    if (telemetry.status === 'signed-out') navigate('/login', { replace: true });
   }, [telemetry.status, navigate]);
 
   const round = game.round;
@@ -120,14 +123,14 @@ export function MinesGameScreen() {
   const availableBet = !playing && Number(betAmount) > game.balance ? game.balance.toFixed(2) : betAmount;
 
   function startRound() {
-    if (locked) return;
+    if (!canPlay()) return;
     const bet = Number(availableBet);
     if (!Number.isFinite(bet) || bet < 0.01 || bet > game.balance || Math.abs(Math.round(bet * 100) - bet * 100) > 1e-8) {
       setBetError(`Enter a bet from C$0.01 to ${money(game.balance)} using at most two decimal places.`);
       return;
     }
     setBetError('');
-    telemetry.recordBet(bet, game.balance);
+    if (!telemetry.recordBet(bet, game.balance)) return;
     const bombs = createBombs(gridSize, mineCount);
     setGame((current) => ({
       balance: Math.round((current.balance - bet) * 100) / 100,
@@ -144,6 +147,7 @@ export function MinesGameScreen() {
   }
 
   const revealCell = useCallback((index: number) => {
+    if (!canPlay()) return;
     setGame((current) => {
       const active = current.round;
       if (!active || active.status !== 'playing' || active.revealed.has(index)) return current;
@@ -159,9 +163,10 @@ export function MinesGameScreen() {
         resultOpen: hitBomb || won,
       };
     });
-  }, []);
+  }, [canPlay]);
 
   function cashOut() {
+    if (!canPlay()) return;
     setGame((current) => {
       const active = current.round;
       if (!active || active.status !== 'playing' || active.revealed.size === 0) return current;
@@ -181,7 +186,19 @@ export function MinesGameScreen() {
         <header className="mb-8 flex flex-wrap items-end justify-between gap-3">
           <h1 className="text-4xl font-semibold tracking-tight text-[#ff00aa] sm:text-5xl">Safebet</h1>
           {telemetry.status === 'starting' ? <p role="status" className="text-sm text-white/75">Starting session monitoring…</p> : null}
-          <p className="text-sm text-white/75">Balance <strong className="text-base text-white">{money(game.balance)}</strong></p>
+          {telemetry.status === 'active' ? (
+            <p role="status" className="text-sm text-white/75">
+              {telemetry.hasSavedProfile ? 'Using your saved profile on this device' : 'Learning your play on this device'}
+            </p>
+          ) : null}
+          <div className="flex items-center gap-3">
+            <p className="text-sm text-white/75">Balance <strong className="text-base text-white">{money(game.balance)}</strong></p>
+            <Button type="button" variant="ghost" className="text-white hover:bg-white/10 hover:text-white" onClick={() => {
+              logoutUser();
+              sessionStorage.removeItem(VERIFICATION_STORAGE_KEY);
+              navigate('/login', { replace: true });
+            }}>Sign out</Button>
+          </div>
         </header>
 
         <div className="grid gap-6 lg:grid-cols-[minmax(280px,360px)_minmax(0,1fr)]">
@@ -259,11 +276,14 @@ export function MinesGameScreen() {
             <div inert={locked}>
               <MinesBoard round={round} gridSize={gridSize} resultOpen={game.resultOpen} onReveal={revealCell} />
             </div>
-            {locked ? (
+            {telemetry.status === 'stopped' ? (
               <div role="alert" className="absolute inset-0 grid place-items-center rounded-[32px] bg-[#221057]/90 p-6 text-center backdrop-blur-sm">
                 <div className="max-w-sm space-y-3">
                   <h2 className="text-2xl font-semibold">Session stopped</h2>
                   <p className="text-white/85">{telemetry.reason}</p>
+                  <Button type="button" variant="secondary" onClick={() => navigate('/verify-age', { replace: true })}>
+                    Verify age
+                  </Button>
                 </div>
               </div>
             ) : null}
@@ -271,7 +291,7 @@ export function MinesGameScreen() {
         </div>
       </div>
 
-      <Dialog open={game.resultOpen} onOpenChange={(open) => setGame((current) => ({ ...current, resultOpen: open }))}>
+      <Dialog open={game.resultOpen && !locked} onOpenChange={(open) => setGame((current) => ({ ...current, resultOpen: open }))}>
         <DialogContent className="overflow-hidden border-0 bg-[#faf8ff] p-7 text-[#24124f] shadow-2xl sm:max-w-sm sm:p-8" showCloseButton={false}>
           {round?.status === 'won' ? (
             <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl">

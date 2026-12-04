@@ -26,22 +26,20 @@ Scan a QR code and snap the **back** of your driver's licence with your phone. W
 - The casino's session only opens after we check the credential's signature, and one check can't be reused to open unlimited sessions.
 
 ### 2 · Stay protected while you play
-While you play, the casino sends us **only cursor and pointer motion**, never your screen, camera or keystrokes.
+Your browser uses **click timing and bets** to learn how you usually play. The measurements and scoring stay in your browser.
 
-- Every telemetry point is **signed with a per-session key**, and the server rejects points with a bad signature or that go back in time.
-- Raw motion points are never stored. They are turned into short sliding windows that are **wiped when the session ends**.
-- If the session is stopped, play **pauses and you are asked to verify again**. You are never banned.
-
-<!-- Model team: describe how the behaviour model decides when to stop a session, and how it learns over time. -->
+- During enrollment, the browser keeps measurements from your first three qualifying visits on this device. Once it builds a profile, it keeps the summary and discards those measurements.
+- When you return on the same browser and sign in, monitoring can start with your saved profile.
+- If the detector flags a possible handoff, play **pauses and you are asked to verify again**.
 
 ## How it feels for a player
 
 | Step | What you do | What we keep |
 |---|---|---|
-| 1. Start | Scan the QR code on the screen with your phone | A random session code that expires quickly |
+| 1. Start | Sign in and scan the QR code with your phone | Account credentials and a random, short-lived verification code |
 | 2. Verify | Take a photo of the back of your licence | Nothing. The photo is read in memory and discarded |
 | 3. Get your credential | Wait a few seconds | A signed "19+" credential with no personal details |
-| 4. Play | Play as normal | Short-lived motion windows, wiped at the end of the session |
+| 4. Play | Play as normal | A profile of your usual play, saved on this browser |
 | 5. If play is stopped | Reload and verify again with your licence | Nothing new |
 
 ## Who it's for

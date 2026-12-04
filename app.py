@@ -13,6 +13,7 @@ import hashlib
 import json
 import math
 import secrets
+from threading import Lock
 import time
 
 _PROJECT_ROOT = str(Path(__file__).resolve().parent)
@@ -20,6 +21,7 @@ if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
 from zkp import user_identaty_util, zkp_util
+import auth_db
 from modelVF import configs as cfg
 from modelVF.inference.owner_profile import OwnerSession, build_profile, load_population, to_observations
 
@@ -30,6 +32,47 @@ OWNER_ALERT_REASON = "Play no longer matches the player at the start of this ses
 
 active_sessions = {}
 verification_sessions = {}
+auth_tokens = {}
+sessions_lock = Lock()
+
+
+def _auth_user():
+    scheme, _, token = request.headers.get('Authorization', '').partition(' ')
+    return auth_tokens.get(token) if scheme.lower() == 'bearer' else None
+
+
+@app.post('/api/auth/register', defaults={'action': 'register'})
+@app.post('/api/auth/login', defaults={'action': 'login'})
+def authenticate(action):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Username and password are required.'}), 400
+    username, password = data.get('username'), data.get('password')
+    if not isinstance(username, str) or not isinstance(password, str):
+        return jsonify({'error': 'Username and password are required.'}), 400
+
+    auth_db.init_db()
+    if action == 'register':
+        try:
+            user = auth_db.create_user(username, password)
+        except ValueError as exc:
+            status = 409 if 'already taken' in str(exc) else 400
+            return jsonify({'error': str(exc)}), status
+    else:
+        user = auth_db.verify_user(username, password)
+        if user is None:
+            return jsonify({'error': 'Incorrect username or password.'}), 401
+
+    token = secrets.token_urlsafe(24)
+    auth_tokens[token] = user
+    return jsonify(token=token, username=user['username']), 201 if action == 'register' else 200
+
+
+@app.post('/api/auth/logout')
+def logout():
+    if _auth_user() is not None:
+        auth_tokens.pop(request.headers['Authorization'].partition(' ')[2], None)
+    return '', 204
 
 
 def _verification_session(session_id):
@@ -54,12 +97,16 @@ def create_verification_session():
     :return: JSON containing ``session_id`` and ``expires_in`` with HTTP 201.
     :rtype: tuple[flask.Response, int]
     """
+    account = _auth_user()
+    if account is None and 'Authorization' in request.headers:
+        return jsonify({'error': 'Please sign in again.'}), 401
     session_id = secrets.token_urlsafe(24)
     verification_sessions[session_id] = {
         'status': 'waiting_for_photo',
         'expires_at': time.time() + cfg.VERIFICATION_TTL_SECONDS,
         'proof': None,
         'error': None,
+        'account_id': account['id'] if account is not None else None,
     }
     return jsonify({'session_id': session_id, 'expires_in': cfg.VERIFICATION_TTL_SECONDS}), 201
 
@@ -157,33 +204,43 @@ def start_session():
         verification is missing, expired, or not verified.
     :rtype: tuple[flask.Response, int]
     """
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+    verification_id = data.get('verification_session_id') if isinstance(data, dict) else None
+    account = _auth_user()
+    if account is None and 'Authorization' in request.headers:
+        return jsonify({'error': 'Please sign in again.'}), 401
+    account_id = account['id'] if account is not None else None
 
-    verification = _verification_session(data.get('verification_session_id'))
-    
-    if not verification or verification['status'] != 'verified':
-        return jsonify({"error": "Age verification required."}), 403
-    zkp_proof = verification['proof']
+    with sessions_lock:
+        verification = _verification_session(verification_id) if isinstance(verification_id, str) else None
+        if not verification or verification['status'] != 'verified' or verification.get('account_id') != account_id:
+            return jsonify({'error': 'Age verification required.'}), 403
 
-    user_id = secrets.token_hex(8)
-    hmac_secret = secrets.token_hex(16)
+        user_id = secrets.token_hex(16)
+        hmac_secret = secrets.token_hex(16)
+        session = active_sessions[user_id] = {
+            'status': 'verified',
+            'hmac_secret': hmac_secret,
+            'verification_id': verification_id,
+            'account_id': account_id,
+        }
+        if account is None:
+            session.update(owner_seq=0, owner_learning=[], owner_bets=0, owner_scorer=None)
 
-    active_sessions[user_id] = {
-        "status": "verified",
-        "hmac_secret": hmac_secret,
-        # Owner-profile model: last action number, then learning -> checking.
-        "owner_seq": 0,
-        "owner_learning": [],
-        "owner_bets": 0,
-        "owner_scorer": None,
+    response = {
+        'message': 'Session started successfully.',
+        'user_id': user_id,
+        'hmac_secret': hmac_secret,
+        'zkp_proof': verification['proof'],
     }
-
-    return jsonify({
-        "message": "Session started successfully.",
-        "user_id": user_id,
-        "hmac_secret": hmac_secret,
-        "zkp_proof": zkp_proof,
-    }), 200
+    if account is not None:
+        response.update(
+            profile_key=f"{account_id}:{account['created_at']}",
+            population=OWNER_POPULATION,
+            alert_threshold=cfg.OWNER_ALERT_THRESHOLD,
+            enrollment_bets=cfg.OWNER_ENROLMENT_BETS,
+        )
+    return jsonify(response), 200
 
 
 @app.route('/api/telemetry/owner', methods=['POST'])
@@ -200,6 +257,8 @@ def submit_owner_action():
     session = active_sessions.get(data.get('user_id'))
     if session is None:
         return jsonify({"message": "stop", "reason": "Invalid session"}), 401
+    if session.get('account_id') is not None:
+        return jsonify({"message": "stop", "reason": "This session is monitored on the device."}), 409
 
     payload, signature = data.get('payload'), data.get('signature')
     if not isinstance(payload, str) or not isinstance(signature, str):
@@ -251,14 +310,25 @@ def end_session():
     :return: JSON termination confirmation and HTTP status code.
     :rtype: tuple[flask.Response, int]
     """
-    data = request.json or {}
-    user_id = data.get('user_id')
-
-    if user_id in active_sessions:
-        active_sessions.pop(user_id).clear()
-        return jsonify({"message": "Session successfully wiped and terminated."}), 200
-
-    return jsonify({"error": "Session not found."}), 404
+    data = request.get_json(force=True, silent=True)
+    user_id = data.get('user_id') if isinstance(data, dict) else None
+    with sessions_lock:
+        session = active_sessions.get(user_id) if isinstance(user_id, str) else None
+        if session is None:
+            return jsonify({'error': 'Session not found.'}), 404
+        if session['account_id'] is not None:
+            reverify, signature = data.get('reverify'), data.get('signature')
+            if type(reverify) is not bool or not isinstance(signature, str) or not signature.isascii():
+                return jsonify({'error': 'Invalid session end request.'}), 403
+            expected = hmac.new(session['hmac_secret'].encode(),
+                                f'owner:session-end:{user_id}:{int(reverify)}'.encode(), hashlib.sha256).hexdigest()
+            if not hmac.compare_digest(expected, signature):
+                return jsonify({'error': 'Invalid session end request.'}), 403
+            if reverify:
+                verification_sessions.pop(session['verification_id'], None)
+        del active_sessions[user_id]
+        session.clear()
+    return jsonify({'message': 'Session successfully wiped and terminated.'}), 200
 
 
 if __name__ == '__main__':

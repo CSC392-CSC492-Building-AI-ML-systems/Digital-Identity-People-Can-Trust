@@ -1,11 +1,20 @@
 /**
  * Session API: start a monitored session after age verification, and end it.
  *
- * Clicks and bets for the owner-profile model are sent by owner-telemetry.ts.
- * (The cursor TelemetryClient is archived in old code/cnn.)
+ * The server verifies age and supplies the comparison population. The browser
+ * handles click and bet measurements, enrollment, and scoring locally.
  */
 
-export type TelemetrySession = { userId: string; hmacSecret: string };
+import { isOwnerProfile, type OwnerProfile } from './owner-scorer.ts';
+import { importHmacKey, signOwnerPayload } from './signing.ts';
+
+export type SessionCredentials = { userId: string; hmacSecret: string };
+export type TelemetrySession = SessionCredentials & {
+    profileKey: string;
+    population: OwnerProfile[];
+    alertThreshold: number;
+    enrollmentBets: number;
+};
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
@@ -17,26 +26,46 @@ const JSON_HEADERS = { 'Content-Type': 'application/json' };
  */
 export async function startTelemetrySession(
     verificationSessionId: string,
+    token: string,
     fetchFn: typeof fetch = fetch,
-): Promise<TelemetrySession | null> {
+): Promise<TelemetrySession | null | 'login-required'> {
     const response = await fetchFn('/api/session/start', {
         method: 'POST',
-        headers: JSON_HEADERS,
+        headers: { ...JSON_HEADERS, Authorization: `Bearer ${token}` },
         body: JSON.stringify({ verification_session_id: verificationSessionId }),
     });
 
+    if (response.status === 401) return 'login-required';
     if (response.status === 403) return null;
     if (response.status !== 200) throw new Error(`Session start failed (HTTP ${response.status}).`);
     const body = await response.json();
 
-    return { userId: body.user_id, hmacSecret: body.hmac_secret };
+    if (typeof body.user_id !== 'string' || !body.user_id || typeof body.hmac_secret !== 'string' || !body.hmac_secret
+        || typeof body.profile_key !== 'string' || !body.profile_key
+        || !Array.isArray(body.population) || !body.population.length || !body.population.every(isOwnerProfile)
+        || !Number.isFinite(body.alert_threshold) || !Number.isSafeInteger(body.enrollment_bets) || body.enrollment_bets < 1) {
+        throw new Error('Session start returned an invalid monitoring configuration.');
+    }
+    return {
+        userId: body.user_id,
+        hmacSecret: body.hmac_secret,
+        profileKey: body.profile_key,
+        population: body.population,
+        alertThreshold: body.alert_threshold,
+        enrollmentBets: body.enrollment_bets,
+    };
 }
 
 // End a session with a beacon, which still goes out while the page unloads
 export function endTelemetrySession(
-    userId: string,
+    session: SessionCredentials,
+    reverify = false,
     beacon: (url: string, data: Blob) => boolean = navigator.sendBeacon.bind(navigator),
 ): void {
-    const data = new Blob([JSON.stringify({ user_id: userId })], { type: 'application/json' });
-    beacon('/api/session/end', data);
+    const signature = signOwnerPayload(importHmacKey(session.hmacSecret),
+        `session-end:${session.userId}:${Number(reverify)}`);
+    const data = new Blob([JSON.stringify({ user_id: session.userId, reverify, signature })], { type: 'application/json' });
+    if (!beacon('/api/session/end', data)) {
+        void fetch('/api/session/end', { method: 'POST', body: data, keepalive: true }).catch(() => {});
+    }
 }

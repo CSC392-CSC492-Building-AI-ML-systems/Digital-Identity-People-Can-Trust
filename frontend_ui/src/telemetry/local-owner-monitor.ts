@@ -1,0 +1,123 @@
+import type { OwnerAction } from './owner-telemetry.ts';
+import {
+    buildProfile, isMeasurement, isOwnerProfile, OwnerScorer, toMeasurements,
+    type Measurement, type OwnerProfile,
+} from './owner-scorer.ts';
+
+const ENROLLMENT_VISITS = 3;
+const MAX_MEASUREMENTS = 2000;
+
+type Options = {
+    storage: Storage | null;
+    profileKey: string;
+    visitId: string;
+    population: OwnerProfile[];
+    alertThreshold: number;
+    enrollmentBets: number;
+};
+
+export class LocalOwnerMonitor {
+    private readonly options: Options;
+    private readonly visitPrefix: string;
+    private readonly profileStorageKey: string;
+    private readonly measurements: Measurement[] = [];
+    private scorer: OwnerScorer | null = null;
+    private bets = 0;
+    private stopped = false;
+    private finished = false;
+    readonly hasSavedProfile: boolean;
+
+    constructor(options: Options) {
+        this.options = options;
+        const prefix = `safebet-owner-v1:${encodeURIComponent(options.profileKey)}:`;
+        this.visitPrefix = `${prefix}visit:`;
+        this.profileStorageKey = `${prefix}profile`;
+        const profile = this.loadOrBuildSavedProfile();
+        this.hasSavedProfile = profile !== null;
+        if (profile) this.scorer = new OwnerScorer(profile, options.population, options.alertThreshold);
+    }
+
+    record(action: OwnerAction): boolean {
+        if (this.stopped || this.finished) return false;
+        const measurements = toMeasurements(action);
+        if (!this.hasSavedProfile) {
+            this.measurements.push(...measurements.slice(0, MAX_MEASUREMENTS - this.measurements.length));
+            if (measurements.some(([channel]) => channel === 'wager')) this.bets += 1;
+        }
+
+        if (!this.scorer) {
+            if (this.bets >= this.options.enrollmentBets) {
+                this.scorer = new OwnerScorer(buildProfile(this.measurements), this.options.population, this.options.alertThreshold);
+            }
+            return true;
+        }
+
+        for (const measurement of measurements) this.scorer.update(measurement);
+        this.stopped = this.scorer.alert;
+        return !this.stopped;
+    }
+
+    finish(): void {
+        if (this.finished) return;
+        this.finished = true;
+        const storage = this.options.storage;
+        // Short or stopped visits cannot contribute to the owner's baseline.
+        if (!storage || this.hasSavedProfile || this.stopped || !this.scorer) return;
+
+        try {
+            // One key per visit keeps two tabs from overwriting each other's measurements.
+            if (!isOwnerProfile(this.read(this.profileStorageKey))) {
+                storage.setItem(`${this.visitPrefix}${this.options.visitId}`, JSON.stringify({
+                    endedAt: Date.now(),
+                    measurements: this.measurements,
+                }));
+            }
+            this.loadOrBuildSavedProfile();
+        } catch {
+            // If local storage is unavailable, the app can still monitor this visit.
+        }
+    }
+
+    private read(key: string): unknown {
+        try {
+            const raw = this.options.storage?.getItem(key);
+            return raw ? JSON.parse(raw) : null;
+        } catch {
+            return null;
+        }
+    }
+
+    private loadOrBuildSavedProfile(): OwnerProfile | null {
+        const storage = this.options.storage;
+        if (!storage) return null;
+
+        let profile: OwnerProfile | null = null;
+        try {
+            const keys: string[] = [];
+            for (let index = 0; index < storage.length; index += 1) {
+                const key = storage.key(index);
+                if (key?.startsWith(this.visitPrefix)) keys.push(key);
+            }
+            const saved = this.read(this.profileStorageKey);
+            if (isOwnerProfile(saved)) {
+                profile = saved;
+            } else {
+                const visits = keys.sort().flatMap(key => {
+                    const visit = this.read(key) as { endedAt?: number; measurements?: unknown } | null;
+                    if (typeof visit?.endedAt !== 'number' || !Number.isFinite(visit.endedAt)
+                        || !Array.isArray(visit.measurements) || !visit.measurements.length
+                        || visit.measurements.length > MAX_MEASUREMENTS || !visit.measurements.every(isMeasurement)) return [];
+                    return [{ endedAt: visit.endedAt, measurements: visit.measurements as Measurement[] }];
+                });
+                if (visits.length < ENROLLMENT_VISITS) return null;
+                visits.sort((a, b) => a.endedAt - b.endedAt);
+                profile = buildProfile(visits.slice(0, ENROLLMENT_VISITS).flatMap(visit => visit.measurements));
+                storage.setItem(this.profileStorageKey, JSON.stringify(profile));
+            }
+            for (const key of keys) storage.removeItem(key);
+        } catch {
+            // A failure to save or clean up must not prevent using a usable profile.
+        }
+        return profile;
+    }
+}

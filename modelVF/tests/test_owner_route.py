@@ -7,8 +7,10 @@ import hmac
 import importlib.util
 import io
 import json
+from pathlib import Path
 import shutil
 import subprocess
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
@@ -19,9 +21,9 @@ _BACKEND_DEPS = all(importlib.util.find_spec(name) is not None for name in
 _BROWSER_DEPS = shutil.which('node') and (cfg.PROJECT_ROOT_DIR / 'frontend_ui/node_modules/@noble/hashes').is_dir()
 
 
-def verify(client, server):
+def verify(client, server, headers=None):
     """Run the real verification routes, injecting only the licence scanner's output."""
-    verification_id = client.post('/api/verification/sessions').get_json()['session_id']
+    verification_id = client.post('/api/verification/sessions', headers=headers).get_json()['session_id']
     with patch.object(server.user_identaty_util, 'extract_identity_from_image', return_value={
         'status': 'ok', 'identity': {'birth_date': '1990-01-01'},
     }):
@@ -131,6 +133,57 @@ console.log(signOwnerPayload(importHmacKey(secret), payload));
         response = self.client.post('/api/telemetry/owner', json={
             'user_id': self.user_id, 'payload': payload, 'signature': child.stdout.strip()})
         self.assertEqual(response.status_code, 200)
+
+
+@unittest.skipUnless(_BACKEND_DEPS, 'Full Flask runtime dependencies unavailable')
+class LocalMonitoringRouteTests(unittest.TestCase):
+    def setUp(self):
+        import app as server
+        self.server = server
+        temp = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch.object(server.auth_db, 'DB_PATH', Path(temp) / 'accounts.db'))
+        for name in ('active_sessions', 'verification_sessions', 'auth_tokens'):
+            self.enterContext(patch.dict(getattr(server, name), {}, clear=True))
+        self.client = server.app.test_client()
+
+    def authenticate(self, route, username):
+        response = self.client.post(f'/api/auth/{route}', json={
+            'username': username, 'password': 'test password',
+        })
+        self.assertIn(response.status_code, (200, 201))
+        return {'Authorization': 'Bearer ' + response.get_json()['token']}
+
+    def start(self, verification_id, headers=None):
+        return self.client.post('/api/session/start', headers=headers,
+                                json={'verification_session_id': verification_id})
+
+    def test_verified_account_gets_a_stable_device_profile_key_and_model_config(self):
+        owner = self.authenticate('register', 'alice')
+        other = self.authenticate('register', 'bob')
+        verification_id = verify(self.client, self.server, owner)
+        self.assertEqual(self.start(verification_id, other).status_code, 403)
+        self.assertEqual(self.start(verification_id).status_code, 403)
+
+        first = self.start(verification_id, owner).get_json()
+        returning = self.authenticate('login', 'alice')
+        second = self.start(verify(self.client, self.server, returning), returning).get_json()
+        self.assertEqual(first['profile_key'], second['profile_key'])
+        self.assertNotEqual(first['user_id'], second['user_id'])
+        self.assertEqual(first['alert_threshold'], cfg.OWNER_ALERT_THRESHOLD)
+        self.assertEqual(len(first['population']), len(self.server.OWNER_POPULATION))
+        self.assertEqual(self.client.post('/api/telemetry/owner', json={'user_id': first['user_id']}).status_code, 409)
+
+    def test_signed_local_handoff_retires_the_verification(self):
+        owner = self.authenticate('register', 'alice')
+        verification_id = verify(self.client, self.server, owner)
+        visit = self.start(verification_id, owner).get_json()
+        user_id, secret = visit['user_id'], visit['hmac_secret']
+        signature = hmac.new(secret.encode(), f'owner:session-end:{user_id}:1'.encode(), hashlib.sha256).hexdigest()
+        end = self.client.post('/api/session/end', json={
+            'user_id': user_id, 'reverify': True, 'signature': signature,
+        })
+        self.assertEqual(end.status_code, 200)
+        self.assertEqual(self.start(verification_id, owner).status_code, 403)
 
 
 if __name__ == '__main__':

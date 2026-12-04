@@ -6,6 +6,9 @@ Run from the repo root with python -m modelVF.pre_training.evaluate_owner_profil
 Each fold uses only its training players as alternative profiles. A test account
 supplies only its own enrollment visits. Actor, age and handoff labels are used
 for splitting and evaluation, never as model inputs.
+
+Use --export-test-profiles PATH to save the synthetic test owners' enrollment
+profiles for a demo. The exported profiles contain channel summaries only.
 """
 
 import argparse
@@ -131,6 +134,8 @@ def main():
     parser.add_argument("--dataset", type=Path, required=True)
     parser.add_argument("--adult-false-alarm-budget", type=float, default=.02)
     parser.add_argument("--output", type=Path, help="Optional JSON including first-alert timestamps")
+    parser.add_argument("--export-test-profiles", type=Path,
+                        help="Save synthetic owner profiles from the held-out players' baseline visits")
     args = parser.parse_args()
     if not 0 <= args.adult_false_alarm_budget < 1:
         parser.error("false alarm budget must be in [0, 1)")
@@ -147,7 +152,8 @@ def main():
         split = kfold(args.dataset, 11, 4, fold)
         validation.update(score_split(args.dataset, split, "validation", sessions, visits, profiles))
     threshold = calibrate(validation, args.adult_false_alarm_budget)
-    test = score_split(args.dataset, resplit(args.dataset, 7), "test", sessions, visits, profiles)
+    test_split = resplit(args.dataset, 7)
+    test = score_split(args.dataset, test_split, "test", sessions, visits, profiles)
     output = {"threshold": threshold, "budget": args.adult_false_alarm_budget}
     for name, scored in [("validation", validation), ("test", test)]:
         alerts = first_alerts(scored, threshold)
@@ -156,6 +162,19 @@ def main():
         print(name, json.dumps(summary))
     if args.output:
         args.output.write_text(json.dumps(output, indent=2))
+    if args.export_test_profiles:
+        test_profiles = {}
+        for owner, group in test_split["split_of"].items():
+            if group != "test":
+                continue
+            if len(enrollment.get(owner, ())) != 3 or not profiles.get(owner):
+                parser.error(f"expected three baseline visits and a nonempty profile for {owner}")
+            test_profiles[owner] = profiles[owner]
+        demo_profiles = {
+            "source": "Mines synthetic test owners, three baseline visits per owner",
+            "profiles": test_profiles,
+        }
+        args.export_test_profiles.write_text(json.dumps(demo_profiles, indent=2, sort_keys=True) + "\n")
 
 
 if __name__ == "__main__":

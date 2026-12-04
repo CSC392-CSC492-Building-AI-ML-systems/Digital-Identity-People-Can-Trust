@@ -10,7 +10,7 @@
  * - bet: the bet and the balance before it
  */
 
-import type { TelemetrySession } from './client.ts';
+import type { SessionCredentials } from './client.ts';
 import { importHmacKey, signOwnerPayload } from './signing.ts';
 
 export type OwnerAction =
@@ -41,6 +41,10 @@ export class ClickTimer {
         this.pressed = { target, t, approach };
     }
 
+    cancel(): void {
+        this.pressed = null;
+    }
+
     // `target` is the control under the release (null if none).
     release(target: string | null, t: number): OwnerAction | null {
         const pressed = this.pressed;
@@ -60,12 +64,12 @@ export class OwnerClient {
     private failures = 0;
     private seq = 0;
     private readonly key: Uint8Array;
-    private readonly session: TelemetrySession;
+    private readonly session: SessionCredentials;
     private readonly onStop: (reason: string) => void;
     private readonly fetchFn: typeof fetch;
 
     constructor(
-        session: TelemetrySession,
+        session: SessionCredentials,
         onStop: (reason: string) => void,
         // Wrapped, not `= fetch`, so fetch is never called with `this` set to the client.
         fetchFn: typeof fetch = (input, init) => fetch(input, init),
