@@ -5,7 +5,10 @@ The only prerequisite is Python 3.10+ (3.13 recommended):
     python3 full_startup.py        macOS / Linux
     py full_startup.py             Windows (or double-click this file)
 
-Options: --lan  --skip-tests  --recreate-venv   (see --help)
+By default the site listens on the local network so a phone can scan the
+QR code; open the printed "Open this" address on the computer.
+
+Options: --local  --skip-tests  --recreate-venv   (see --help)
 
 Steps:
   1. Check Python, and Node.js 20+ (offers to install Node with Homebrew on
@@ -13,8 +16,8 @@ Steps:
   2. Build .venv and install Python packages from requirements.txt.
   3. Install the demo UI's npm packages (npm ci).
   4. Run the zkp unit tests (failures are reported, not fatal).
-  5. Rebuild modelVF/network_model.pt only if it is missing.
-  6. Start the federated-learning server, the Flask API and the demo UI.
+  5. Check that the model's population file exists.
+  6. Start the Flask API and the demo UI.
   7. Smoke-test the API, print the URLs, and stop everything on Ctrl+C.
 
 Logs are written to ./logs/. Uses only the Python standard library.
@@ -33,7 +36,6 @@ import time
 import urllib.error
 import urllib.request
 import venv
-import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -41,15 +43,14 @@ VENV_DIR = ROOT / ".venv"
 REQUIREMENTS = ROOT / "requirements.txt"
 LOG_DIR = ROOT / "logs"
 FRONTEND = ROOT / "frontend_ui"
-MODEL_FILE = ROOT / "modelVF" / "network_model.pt"
-DATASET_DIR = ROOT / "the-attentive-cursor-dataset-master"
-DATASET_ZIP = ROOT / "the-attentive-cursor-dataset-master.zip"
+DEFAULT_APP_PORT = 5050  # app.py uses the same default when configs.py has no APP_SERVER_PORT
 MIN_NODE_MAJOR = 20
 MIN_PYTHON = (3, 10)
 TESTED_PYTHON = ((3, 11), (3, 13))  # inclusive range the team has run
-# import name -> pip package, for everything app.py and zkp/ import directly
+# import name -> pip package, for everything app.py, zkp/ and the model import directly
 CORE_PACKAGES = {
     "flask": "flask",
+    "numpy": "numpy",
     "cryptography": "cryptography",
     "PIL": "Pillow",
     "zxingcpp": "zxing-cpp",
@@ -100,12 +101,10 @@ def add_to_path(directory):
 
 
 def child_env():
-    """Environment for every child: same import paths app.py adds, no colours."""
-    paths = [ROOT, ROOT / "modelVF", ROOT / "modelVF" / "inference",
-             ROOT / "modelVF" / "pre_training", ROOT / "modelVF" / "federated_learning"]
+    """Environment for every child: the project root on the import path, no colours."""
     env = dict(os.environ)
     existing = env.get("PYTHONPATH")
-    env["PYTHONPATH"] = os.pathsep.join([str(p) for p in paths] + ([existing] if existing else []))
+    env["PYTHONPATH"] = os.pathsep.join([str(ROOT)] + ([existing] if existing else []))
     env["PYTHONUNBUFFERED"] = "1"
     env["NO_COLOR"] = "1"  # keeps Vite's log free of colour codes (they break URL parsing)
     env.pop("FLASK_DEBUG", None)
@@ -351,7 +350,8 @@ def install_frontend(npm):
 
 
 def read_app_port(python):
-    result = subprocess.run([str(python), "-c", "import configs; print(configs.APP_SERVER_PORT)"],
+    code = f"from modelVF import configs; print(getattr(configs, 'APP_SERVER_PORT', {DEFAULT_APP_PORT}))"
+    result = subprocess.run([str(python), "-c", code],
                             cwd=str(ROOT), env=child_env(), capture_output=True, text=True)
     if result.returncode != 0 or not result.stdout.strip().isdigit():
         die("Could not read APP_SERVER_PORT from modelVF/configs.py:\n" + result.stderr)
@@ -375,30 +375,20 @@ def run_tests(python):
     warn("Some tests failed - see logs/tests.log. Continuing with launch.")
 
 
-def ensure_model(python):
-    say("Checking trained model")
-    if MODEL_FILE.exists():
-        ok("modelVF/network_model.pt found")
-        return
-    warn("modelVF/network_model.pt missing - running the pre-training pipeline (this can take a while)")
-    if not DATASET_DIR.exists() and DATASET_ZIP.exists():
-        with zipfile.ZipFile(DATASET_ZIP) as archive:
-            archive.extractall(ROOT)
-        ok("Extracted dataset")
-    log_path = LOG_DIR / "pretraining.log"
-    with open(log_path, "w", encoding="utf-8", errors="replace") as log:
-        proc = subprocess.Popen([str(python), "modelVF/pre_training/run_all_pretraining.py"], cwd=str(ROOT),
-                                env=child_env(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                text=True, errors="replace")
-        for line in proc.stdout:
-            print("      " + line.rstrip(), flush=True)
-            log.write(line)
-        proc.wait()
-    if proc.returncode != 0:
-        die("Pre-training failed - see logs/pretraining.log.")
-    if not MODEL_FILE.exists():
-        die("Pre-training finished but modelVF/network_model.pt was not created.")
-    ok("Model trained")
+def check_population(python):
+    say("Checking the model's population file")
+    code = "from modelVF import configs; print(configs.OWNER_POPULATION_PATH)"
+    result = subprocess.run([str(python), "-c", code], cwd=str(ROOT), env=child_env(),
+                            capture_output=True, text=True)
+    if result.returncode != 0 or not result.stdout.strip():
+        die("Could not read OWNER_POPULATION_PATH from modelVF/configs.py:\n" + result.stderr)
+    path = Path(result.stdout.strip())
+    if not path.is_absolute():
+        path = ROOT / path
+    if not path.is_file():
+        die(f"The population file {path} is missing. The API cannot monitor play without it; "
+            "generate it with the model team's script, then run this again.")
+    ok(f"Population file found ({path.relative_to(ROOT) if path.is_relative_to(ROOT) else path})")
 
 
 def wait_for_api(proc, url, seconds=90):
@@ -431,12 +421,13 @@ def wait_for_ui(proc, log_path, seconds=90):
 
 def main():
     parser = argparse.ArgumentParser(description="Set up and launch the full project.")
-    parser.add_argument("--lan", action="store_true",
-                        help="listen on all interfaces so a phone on the same Wi-Fi can connect")
+    parser.add_argument("--local", action="store_true",
+                        help="listen on this computer only (no phone scanning)")
+    parser.add_argument("--lan", action="store_true", help=argparse.SUPPRESS)  # old flag; now the default
     parser.add_argument("--skip-tests", action="store_true", help="do not run the unit tests")
     parser.add_argument("--recreate-venv", action="store_true", help="rebuild .venv from scratch")
     args = parser.parse_args()
-    host = "0.0.0.0" if args.lan else "127.0.0.1"
+    host = "127.0.0.1" if args.local else "0.0.0.0"
     LOG_DIR.mkdir(exist_ok=True)
 
     # Closing the terminal (SIGHUP) or a kill (SIGTERM) shuts down like Ctrl+C,
@@ -456,19 +447,10 @@ def main():
     install_frontend(npm)
     if not args.skip_tests:
         run_tests(python)
-    ensure_model(python)
+    check_population(python)
 
     services = Services()
     try:
-        say("Starting federated-learning server")
-        fl = services.start("fl_server", [python, "modelVF/federated_learning/fl_server.py"],
-                            LOG_DIR / "fl_server.log")
-        time.sleep(2)
-        if fl.poll() is None:
-            ok("FL server running (logs/fl_server.log)")
-        else:
-            warn("FL server exited - see logs/fl_server.log. The API will start anyway.")
-
         say(f"Starting Flask API on {host}:{port}")
         # Flask CLI with debugger and reloader off (app.py's debug=True is for development only).
         api = services.start("api", [python, "-m", "flask", "--app", "app", "run", "--host", host,
@@ -485,26 +467,27 @@ def main():
         ok("Demo UI running")
 
         say("Everything is running")
-        print(f"    Demo UI      {ui_url}")
+        ip = lan_ip() if not args.local else None
+        ui_port = re.search(r":(\d+)", ui_url)
+        if ip and ui_port:
+            network_url = f"http://{ip}:{ui_port.group(1)}/"
+            print(f"    Open this    \033[1m{network_url}\033[0m  (on this computer; the QR code appears there)")
+            print("                 Your phone must be on the same Wi-Fi. Campus Wi-Fi often blocks")
+            print("                 phone-to-laptop connections; a phone hotspot works.")
+        else:
+            print(f"    Demo UI      {ui_url}")
+            if not args.local:
+                warn("No network connection found, so a phone cannot scan the QR code.")
         print(f"    API          {api_url}")
-        if args.lan:
-            ip = lan_ip()
-            ui_port = re.search(r":(\d+)", ui_url)
-            if ip and ui_port:
-                print(f"    From phone   http://{ip}:{ui_port.group(1)}")
         print(f"    Logs         {LOG_DIR}")
         print("\n    Press Ctrl+C to stop all services.", flush=True)
 
-        fl_reported = fl.poll() is not None
         while True:
             time.sleep(1)
             if api.poll() is not None:
                 die(f"Flask API stopped unexpectedly - see logs/app.log\n{tail(LOG_DIR / 'app.log')}")
             if ui.poll() is not None:
                 die(f"Demo UI stopped unexpectedly - see logs/frontend.log\n{tail(ui_log)}")
-            if not fl_reported and fl.poll() is not None:
-                warn("FL server stopped - see logs/fl_server.log")
-                fl_reported = True
     except KeyboardInterrupt:
         print()
     finally:
