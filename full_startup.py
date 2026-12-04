@@ -452,19 +452,20 @@ def main():
     services = Services()
     try:
         say("Starting population FL server")
+        fl_script = ROOT / "modelVF" / "federated_learning" / "population_fl_server.py"
         fl_log = LOG_DIR / "population_fl.log"
-        fl = services.start(
-            "population_fl",
-            [python, str(ROOT / "modelVF" / "federated_learning" / "population_fl_server.py")],
-            fl_log,
-        )
-        # FL is optional at runtime (app falls back to the base population), but
-        # fail loudly if the process exits immediately.
-        time.sleep(0.8)
-        if fl.poll() is not None:
-            die(f"Population FL server exited during start-up - see logs/population_fl.log\n"
-                f"{tail(fl_log)}")
-        ok("Population FL server running")
+        if not fl_script.is_file():
+            # FL is optional at runtime: the API falls back to the base population.
+            warn("modelVF/federated_learning/population_fl_server.py not found; "
+                 "the API will use the base population only.")
+        else:
+            fl = services.start("population_fl", [python, str(fl_script)], fl_log)
+            time.sleep(0.8)
+            if fl.poll() is not None:
+                # Something is wrong with the FL server itself, so say so loudly.
+                die(f"Population FL server exited during start-up - see logs/population_fl.log\n"
+                    f"{tail(fl_log)}")
+            ok("Population FL server running (logs/population_fl.log)")
 
         say(f"Starting Flask API on {host}:{port}")
         # Flask CLI with debugger and reloader off (app.py's debug=True is for development only).
