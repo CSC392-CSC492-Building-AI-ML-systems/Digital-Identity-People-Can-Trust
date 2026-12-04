@@ -10,3 +10,4 @@ zkp/keys/
 modelVF/owner_population_fl.json
 *.db
 data/
+logs/

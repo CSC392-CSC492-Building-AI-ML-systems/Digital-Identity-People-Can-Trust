@@ -5,8 +5,6 @@
  * Running on http://127.0.0.1:5432
  * Running on http://192.168.2.127:5432
 [33mPress CTRL+C to quit[0m
-127.0.0.1 - - [03/Dec/2026 21:33:11] "[35m[1mPOST /api/verification/sessions HTTP/1.1[0m" 201 -
-127.0.0.1 - - [03/Dec/2026 21:33:28] "[35m[1mPOST /api/verification/sessions HTTP/1.1[0m" 201 -
-127.0.0.1 - - [03/Dec/2026 21:33:28] "GET /api/verification/sessions/9ZiGtff2waeROhyzH-VKNWXHJ4FwEpLf HTTP/1.1" 200 -
-127.0.0.1 - - [03/Dec/2026 21:33:29] "GET /api/verification/sessions/9ZiGtff2waeROhyzH-VKNWXHJ4FwEpLf HTTP/1.1" 200 -
-127.0.0.1 - - [03/Dec/2026 21:33:31] "GET /api/verification/sessions/9ZiGtff2waeROhyzH-VKNWXHJ4FwEpLf HTTP/1.1" 200 -
+127.0.0.1 - - [03/Dec/2026 23:04:49] "[35m[1mPOST /api/verification/sessions HTTP/1.1[0m" 201 -
+127.0.0.1 - - [03/Dec/2026 23:04:52] "[33mGET /api/verification/sessions/Ip5MY3YFzQlsXfDb4VjLIAJxWgCxLN3i HTTP/1.1[0m" 404 -
+127.0.0.1 - - [03/Dec/2026 23:04:52] "[31m[1mPOST /api/verification/sessions HTTP/1.1[0m" 401 -
