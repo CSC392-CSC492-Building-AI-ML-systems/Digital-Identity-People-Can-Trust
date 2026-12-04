@@ -26,23 +26,20 @@ Scan a QR code and snap the **back** of your driver's licence with your phone. W
 - The casino's session only opens after we check the credential's signature, and one check can't be reused to open unlimited sessions.
 
 ### 2 · Stay protected while you play
-Everyone has their own rhythm: how long they hold a click, how quickly they move to the next tile, how much of their balance they bet. During the first few rounds, we learn **your** rhythm. After that, every click and bet is compared with it, so if someone else takes over, such as a child picking up a parent's laptop, play pauses.
+Your browser uses **click timing and bets** to learn how you usually play. The measurements and scoring stay in your browser.
 
-- We only see **click timings and bet sizes**. Never your screen, camera, keystrokes or cursor position.
-- Every message is **signed with a per-session key**, and the server rejects messages with a bad signature or that go back in time.
-- Your rhythm is a short summary kept **in memory for this session only**. It is wiped when you leave, and nothing about how you play is kept between visits.
-- If play is paused, you are asked to **verify again**. You are never banned.
-
-<!-- Model team: describe how the detector decides and how it improves over time (population federated learning). -->
+- During enrollment, the browser keeps measurements from your first three qualifying visits on this device. Once it builds a profile, it keeps the summary and discards those measurements.
+- When you return on the same browser and sign in, monitoring can start with your saved profile.
+- If the detector flags a possible handoff, play **pauses and you are asked to verify again**.
 
 ## How it feels for a player
 
 | Step | What you do | What we keep |
 |---|---|---|
-| 1. Start | Scan the QR code on the screen with your phone | A random session code that expires quickly |
+| 1. Start | Sign in and scan the QR code with your phone | A username, a password hash and a short-lived verification code |
 | 2. Verify | Take a photo of the back of your licence | Nothing. The photo is read in memory and discarded |
 | 3. Get your credential | Wait a few seconds | A signed "19+" credential with no personal details |
-| 4. Play | Play as normal | A summary of your click rhythm and bet sizes, in memory, wiped when you leave |
+| 4. Play | Play as normal | A profile of your usual play, saved on this browser |
 | 5. If play is paused | Reload and verify again with your licence | Nothing new |
 
 ## Who it's for
@@ -69,7 +66,7 @@ You need Python 3.10 or newer (3.13 recommended). Then run one file:
 
 It does everything else: it checks for Node.js and offers to install it, sets up the environment, runs the tests, and starts the API, the federated-learning server and the demo casino. Then it prints the address to open. Open that address on your computer; your phone scans the QR code it shows, so both need to be on the same Wi-Fi (campus Wi-Fi often blocks this; a phone hotspot works).
 
-Technical details for reviewers are in **[technical_notes.md](technical_notes.md)**. The API for front-end developers is in **[api_integration_guide.md](api_integration_guide.md)**.
+Technical details for reviewers are in **[technical_notes.md](technical_notes.md)**. The API for front-end developers is in **[note.md](note.md)**.
 
 ## The team
 

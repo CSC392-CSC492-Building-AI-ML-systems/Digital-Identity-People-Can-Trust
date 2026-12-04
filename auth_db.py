@@ -6,6 +6,7 @@ Stores usernames and password hashes only. No licence photos or dates of birth.
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -22,7 +23,7 @@ def _connect() -> sqlite3.Connection:
 
 
 def init_db() -> None:
-    with _connect() as conn:
+    with closing(_connect()) as conn:
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS users (
@@ -56,7 +57,7 @@ def create_user(username: str, password: str) -> dict:
     password_hash = generate_password_hash(password)
     created_at = _now()
     try:
-        with _connect() as conn:
+        with closing(_connect()) as conn:
             cur = conn.execute(
                 "INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?)",
                 (cleaned, password_hash, created_at),
@@ -72,9 +73,9 @@ def create_user(username: str, password: str) -> dict:
 def verify_user(username: str, password: str) -> dict | None:
     """Return user dict if credentials match, otherwise None."""
     cleaned = username.strip()
-    with _connect() as conn:
+    with closing(_connect()) as conn:
         row = conn.execute(
-            "SELECT id, username, password_hash FROM users WHERE username = ?",
+            "SELECT id, username, password_hash, created_at FROM users WHERE username = ?",
             (cleaned,),
         ).fetchone()
         if row is None:
@@ -86,4 +87,4 @@ def verify_user(username: str, password: str) -> dict | None:
             (_now(), row["id"]),
         )
         conn.commit()
-        return {"id": int(row["id"]), "username": row["username"]}
+        return {"id": int(row["id"]), "username": row["username"], "created_at": row["created_at"]}

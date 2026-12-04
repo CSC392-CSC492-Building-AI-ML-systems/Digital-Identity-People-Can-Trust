@@ -1,112 +1,122 @@
-/**
- * React hook that streams cursor telemetry for as long as the calling page is mounted.
- *
- * It starts a session from the phone verification stored in sessionStorage,
- * samples mousemove every SAMPLE_INTERVAL_MS, sends signed points through a
- * sequential TelemetryClient, and ends the session on unmount or pagehide.
- */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { clearAuthSession, readAuthSession } from '../lib/auth';
+import { endTelemetrySession, startTelemetrySession, type TelemetrySession } from './client';
+import { ClickTimer, controlOf, type OwnerAction } from './owner-telemetry';
+import { LocalOwnerMonitor } from './local-owner-monitor';
 
-import { useEffect, useState } from 'react';
-import { endTelemetrySession, startTelemetrySession, TelemetryClient, type TelemetrySession } from './client';
-import { nextSample, SAMPLE_INTERVAL_MS, type Point } from './sampler';
+export type TelemetryStatus = 'starting' | 'active' | 'stopped' | 'unverified' | 'signed-out';
+type TelemetryState = { status: TelemetryStatus; reason: string; hasSavedProfile?: boolean };
 
-export type TelemetryStatus = 'starting' | 'active' | 'stopped' | 'unverified';
-export type TelemetryState = { status: TelemetryStatus; reason: string };
-
-// Written by age-verification.tsx when it creates the phone verification session
+// Written by age-verification.tsx when it creates the phone verification session.
 export const VERIFICATION_STORAGE_KEY = 'safebet-verification-session';
 
 const START_FAILED_REASON = 'Could not start monitoring. Is python app.py running?';
 const PAGE_HIDDEN_REASON = 'Session ended because the page was closed. Reload to keep playing.';
+const HANDOFF_REASON = 'Play no longer matches the owner profile. Verify your age again to continue.';
 
-export function useTelemetry(): TelemetryState {
+export function useTelemetry() {
     const [state, setState] = useState<TelemetryState>({ status: 'starting', reason: '' });
+    const current = useRef<{ monitor: LocalOwnerMonitor; onHandoff: () => void } | null>(null);
+
+    const record = useCallback((action: OwnerAction): boolean => {
+        const session = current.current;
+        if (!session) return false;
+        if (session.monitor.record(action)) return true;
+        session.onHandoff();
+        return false;
+    }, []);
 
     useEffect(() => {
-        let cancelled = false;
-        let session: TelemetrySession | null = null;
-        let ended = false;
-        let timer: number | undefined;
-        let latest: { x: number; y: number } | null = null;
-        let lastSent: Point | null = null;
-
-        const onMouseMove = (event: MouseEvent) => {
-            latest = { x: event.clientX, y: event.clientY };
-        };
-
-        const stopSampling = () => {
-            window.removeEventListener('mousemove', onMouseMove);
-            if (timer !== undefined) window.clearInterval(timer);
-            timer = undefined;
-        };
-
-        const cleanup = () => {
-            if (cancelled) return;
-            cancelled = true;
-            stopSampling();
-            window.removeEventListener('pagehide', onPageHide);
-            if (session && !ended) {
-                ended = true;
-                endTelemetrySession(session.userId);
-            }
-        };
-
-        // The session is gone once the page is hidden. Lock the game so a page
-        // restored from the back/forward cache can't be played unmonitored.
-        function onPageHide() {
-            cleanup();
-            setState({ status: 'stopped', reason: PAGE_HIDDEN_REASON });
+        const auth = readAuthSession();
+        if (!auth) {
+            setState({ status: 'signed-out', reason: '' });
+            return;
         }
-
         const verificationId = sessionStorage.getItem(VERIFICATION_STORAGE_KEY);
         if (!verificationId) {
             setState({ status: 'unverified', reason: '' });
             return;
         }
 
+        let cancelled = false;
+        let session: TelemetrySession | null = null;
+        const clicks = new ClickTimer();
+        const elementOf = (event: PointerEvent) => (event.target instanceof Element ? event.target : null);
+        const onPointerDown = (event: PointerEvent) => {
+            const control = controlOf(elementOf(event));
+            if (control) clicks.press(control, event.timeStamp);
+        };
+        const onPointerUp = (event: PointerEvent) => {
+            const action = clicks.release(controlOf(elementOf(event)), event.timeStamp);
+            if (action) record(action);
+        };
+        const onPointerCancel = () => clicks.cancel();
+
+        function finish(reverify = false) {
+            document.removeEventListener('pointerdown', onPointerDown, true);
+            document.removeEventListener('pointerup', onPointerUp, true);
+            document.removeEventListener('pointercancel', onPointerCancel, true);
+            current.current?.monitor.finish();
+            current.current = null;
+            if (session) endTelemetrySession(session, reverify);
+            session = null;
+        }
+
+        function onPageHide() {
+            cancelled = true;
+            finish();
+            setState(previous => previous.status === 'stopped' ? previous : { status: 'stopped', reason: PAGE_HIDDEN_REASON });
+        }
+
         window.addEventListener('pagehide', onPageHide);
+        startTelemetrySession(verificationId, auth.token).then(started => {
+            if (cancelled) {
+                if (started && started !== 'login-required') endTelemetrySession(started);
+                return;
+            }
+            if (started === 'login-required') {
+                clearAuthSession();
+                sessionStorage.removeItem(VERIFICATION_STORAGE_KEY);
+                setState({ status: 'signed-out', reason: '' });
+                return;
+            }
+            if (!started) {
+                sessionStorage.removeItem(VERIFICATION_STORAGE_KEY);
+                setState({ status: 'unverified', reason: '' });
+                return;
+            }
 
-        startTelemetrySession(verificationId).then(
-            (started) => {
-                if (cancelled) {
-                    // Unmounted (e.g. StrictMode's dev double-mount) while starting: don't orphan it.
-                    if (started) endTelemetrySession(started.userId);
-                    return;
-                }
-                if (!started) {
-                    setState({ status: 'unverified', reason: '' });
-                    return;
-                }
+            session = started;
+            let storage: Storage | null = null;
+            try { storage = window.localStorage; } catch { /* Enrollment can still run in memory. */ }
+            const monitor = new LocalOwnerMonitor({ ...started, storage, visitId: started.userId });
+            current.current = {
+                monitor,
+                onHandoff: () => {
+                    sessionStorage.removeItem(VERIFICATION_STORAGE_KEY);
+                    finish(true);
+                    setState({ status: 'stopped', reason: HANDOFF_REASON });
+                },
+            };
+            document.addEventListener('pointerdown', onPointerDown, true);
+            document.addEventListener('pointerup', onPointerUp, true);
+            document.addEventListener('pointercancel', onPointerCancel, true);
+            setState({ status: 'active', reason: '', hasSavedProfile: monitor.hasSavedProfile });
+        }).catch(() => {
+            if (!cancelled) {
+                finish();
+                setState({ status: 'stopped', reason: START_FAILED_REASON });
+            }
+        });
 
-                session = started;
-                const client = new TelemetryClient(started, (reason) => {
-                    // Points still queued after cleanup get 401 once the session ends; ignore those.
-                    if (cancelled) return;
-                    stopSampling();
-                    setState({ status: 'stopped', reason });
-                });
+        return () => {
+            cancelled = true;
+            window.removeEventListener('pagehide', onPageHide);
+            finish();
+        };
+    }, [record]);
 
-                window.addEventListener('mousemove', onMouseMove);
-                timer = window.setInterval(() => {
-                    const point = nextSample(latest, lastSent, Date.now(), {
-                        width: window.innerWidth,
-                        height: window.innerHeight,
-                    });
-                    if (point) {
-                        client.enqueue(point);
-                        lastSent = point;
-                    }
-                }, SAMPLE_INTERVAL_MS);
-
-                setState({ status: 'active', reason: '' });
-            },
-            () => {
-                if (!cancelled) setState({ status: 'stopped', reason: START_FAILED_REASON });
-            },
-        );
-
-        return cleanup;
-    }, []);
-
-    return state;
+    const canPlay = useCallback(() => current.current !== null, []);
+    const recordBet = useCallback((bet: number, balance: number) => record({ bet, balance }), [record]);
+    return { ...state, canPlay, recordBet };
 }

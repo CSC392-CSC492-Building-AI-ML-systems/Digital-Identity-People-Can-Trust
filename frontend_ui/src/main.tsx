@@ -31,7 +31,7 @@ function OpeningScreen() {
           <li>
             Gambling, but with safeguards to allow <u>only</u> those 19+
           </li>
-          <li>Private and secure - we don’t collect your data*</li>
+          <li>Your play profile stays on this device</li>
         </ul>
 
         <div className="mt-10 flex w-full max-w-sm flex-col gap-3 sm:mt-12">
@@ -63,11 +63,8 @@ function AuthScreen({ mode }: { mode: 'register' | 'login' }) {
         ? await registerUser(username, password)
         : await loginUser(username, password);
       writeAuthSession(session);
-      if (isRegistration || !sessionStorage.getItem(VERIFICATION_STORAGE_KEY)) {
-        navigate('/verify-age');
-      } else {
-        navigate('/mines');
-      }
+      sessionStorage.removeItem(VERIFICATION_STORAGE_KEY);
+      navigate('/verify-age');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong.');
     } finally {
@@ -175,7 +172,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/" element={<OpeningScreen />} />
           <Route path="/register" element={<AuthScreen mode="register" />} />
           <Route path="/login" element={<AuthScreen mode="login" />} />
-          <Route path="/verify-age" element={<AgeVerificationScreen />} />
+          <Route path="/verify-age" element={<RequireAuth><AgeVerificationScreen /></RequireAuth>} />
           <Route path="/verify-age/success" element={<Navigate to="/verify-age" replace />} />
           <Route path="/verify-age/failure" element={<AgeVerificationFailureScreen />} />
           <Route path="/verify-age/scan" element={<PhoneDocumentScanner />} />

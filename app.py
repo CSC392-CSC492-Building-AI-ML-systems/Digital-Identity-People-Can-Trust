@@ -4,11 +4,9 @@ Coordinates document verification sessions, the telemetry session lifecycle,
 HMAC-SHA256 checks on every telemetry message, and the owner-profile handoff
 detector (``modelVF.inference.owner_profile``).
 
-Monitoring works inside one session only. The first rounds of play teach the
-detector how this player clicks and bets; every later action is compared with
-that profile, and the session is stopped when play no longer looks like the
-same person. Normal session ends may submit a privatized profile summary to the
-population FL server; raw clicks and bets are wiped and never stored.
+For signed-in players, the browser builds, stores and scores the owner profile.
+The server supplies the comparison population and handles re-verification.
+The server-side scorer and population FL remain available to legacy sessions.
 """
 
 from pathlib import Path
@@ -125,7 +123,7 @@ auth_tokens = {}
 
 def _issue_auth_token(user: dict) -> str:
     token = secrets.token_urlsafe(24)
-    auth_tokens[token] = {"id": user["id"], "username": user["username"]}
+    auth_tokens[token] = {"id": user["id"], "username": user["username"], "created_at": user["created_at"]}
     return token
 
 
@@ -344,8 +342,12 @@ def create_verification_session():
     :return: JSON containing ``session_id`` and ``expires_in`` with HTTP 201.
     :rtype: tuple[flask.Response, int]
     """
+    account = _auth_user_from_request()
+    if account is None and "Authorization" in request.headers:
+        return jsonify({"error": "Please sign in again."}), 401
     session_id = secrets.token_urlsafe(24)
     verification_sessions[session_id] = {
+        "account_id": account["id"] if account is not None else None,
         'status': 'waiting_for_photo',
         'expires_at': time.time() + VERIFICATION_TTL_SECONDS,
         'proof': None,
@@ -459,18 +461,24 @@ def start_session():
         verification is missing, expired, retired, or not verified.
     :rtype: tuple[flask.Response, int]
     """
-    data = request.get_json(silent=True) or {}
-    verification_id = data.get('verification_session_id')
+    data = request.get_json(silent=True)
+    verification_id = data.get('verification_session_id') if isinstance(data, dict) else None
+    account = _auth_user_from_request()
+    if account is None and 'Authorization' in request.headers:
+        return jsonify({'error': 'Please sign in again.'}), 401
+    account_id = account['id'] if account is not None else None
 
-    # Fetch before taking the sessions lock so a slow FL server cannot stall
-    # unrelated verification work. Each session freezes this copy for its life.
-    population, threshold, fl_round = _fetch_population_fl_bundle()
+    # Device-side scoring uses the fixed comparison population and threshold.
+    # Legacy sessions can use the optional FL service.
+    population, threshold, fl_round = (
+        _fetch_population_fl_bundle() if account is None else (POPULATION, cfg.OWNER_ALERT_THRESHOLD, -1)
+    )
 
     # Check, replace and insert in one locked step, so two concurrent starts
     # (React StrictMode) can never leave two live sessions.
     with _sessions_lock:
-        verification = _verification_session(verification_id)
-        if not verification or verification['status'] != 'verified':
+        verification = _verification_session(verification_id) if isinstance(verification_id, str) else None
+        if not verification or verification['status'] != 'verified' or verification.get('account_id') != account_id:
             return jsonify({"error": "Age verification required."}), 403
         if (verification.get('starts', 0) >= MAX_STARTS_PER_VERIFICATION
                 or not _credential_is_valid(verification)):
@@ -489,18 +497,27 @@ def start_session():
         active_sessions[user_id] = _new_telemetry_session(
             verification_id, hmac_secret, population, threshold, fl_round
         )
+        active_sessions[user_id]["account_id"] = account_id
 
     if previous is not None:
         with previous["lock"]:
             _wipe_session(previous)
 
-    return jsonify({
+    response = {
         "message": "Session started successfully.",
         "user_id": user_id,
         "hmac_secret": hmac_secret,
         "zkp_proof": zkp_proof,
         "fl_round": fl_round,
-    }), 200
+    }
+    if account is not None:
+        response.update(
+            profile_key=f"{account_id}:{account['created_at']}",
+            population=population,
+            alert_threshold=threshold,
+            enrollment_bets=cfg.OWNER_ENROLMENT_BETS,
+        )
+    return jsonify(response), 200
 
 
 def _number(value, allow_none=False):
@@ -602,6 +619,8 @@ def submit_action():
     with lock:
         if session.get("status") is None:
             return jsonify({"message": "stop", "reason": "Invalid session"}), 401  # ended meanwhile
+        if session.get("account_id") is not None:
+            return jsonify({"message": "stop", "reason": "This session is monitored on the device."}), 409
         # After a stop the client must verify the licence again; the session
         # stays only so /api/session/end can still close it cleanly.
         if session["status"] == "stopped":
@@ -648,6 +667,13 @@ def _end_request_is_authentic(session, data):
     Unsigned requests are accepted until REQUIRE_SIGNED_SESSION_END is on.
     """
     signature = data.get('signature')
+    if session.get('account_id') is not None:
+        reverify = data.get('reverify')
+        if type(reverify) is not bool or not isinstance(signature, str) or not signature.isascii():
+            return False
+        expected = hmac.new(session['hmac_secret'].encode(),
+                            f"owner:session-end:{data['user_id']}:{int(reverify)}".encode(), hashlib.sha256).hexdigest()
+        return hmac.compare_digest(expected, signature)
     if signature is None:
         return not REQUIRE_SIGNED_SESSION_END
     timestamp = data.get('timestamp')
@@ -678,20 +704,23 @@ def end_session():
     :rtype: tuple[flask.Response, int]
     """
     # force=True also accepts a JSON body sent as text/plain (navigator.sendBeacon).
-    data = request.get_json(force=True, silent=True) or {}
-    user_id = data.get('user_id')
+    data = request.get_json(force=True, silent=True)
+    user_id = data.get('user_id') if isinstance(data, dict) else None
 
     with _sessions_lock:
         session = active_sessions.get(user_id) if isinstance(user_id, str) else None
         if session is None or not _end_request_is_authentic(session, data):
             return jsonify({"error": "Session not found."}), 404
+        if session.get("account_id") is not None and data["reverify"]:
+            _retire_verification(session, user_id)
         del active_sessions[user_id]
 
     fl_status = {"status": "skipped_unverified_or_empty"}
     with session["lock"]:
         # Only normally finished, fully enrolled sessions contribute.
         if (
-            session.get("status") != "stopped"
+            session.get("account_id") is None
+            and session.get("status") != "stopped"
             and session.get("enrolled_profile")
         ):
             fl_status = _submit_population_fl(

@@ -5,6 +5,7 @@ import Camera from 'lucide-react/dist/esm/icons/camera.mjs';
 import Check from 'lucide-react/dist/esm/icons/check.mjs';
 import X from 'lucide-react/dist/esm/icons/x.mjs';
 import { Button } from './components/ui/button';
+import { clearAuthSession, readAuthSession } from './lib/auth';
 
 type Status = 'waiting_for_photo' | 'processing' | 'scan_failed' | 'wrong_barcode' | 'unsupported' | 'underage' | 'verified';
 type Session = { session_id: string; expires_in: number };
@@ -43,10 +44,20 @@ export function AgeVerificationScreen() {
 
   useEffect(() => {
     if (session || !networkOrigin || creatingSession.current) return;
+    const auth = readAuthSession();
+    if (!auth) {
+      navigate('/login', { replace: true });
+      return;
+    }
     creatingSession.current = true;
     setError('');
-    void fetch('/api/verification/sessions', { method: 'POST' })
+    void fetch('/api/verification/sessions', { method: 'POST', headers: { Authorization: `Bearer ${auth.token}` } })
       .then(async (response) => {
+        if (response.status === 401) {
+          clearAuthSession();
+          navigate('/login', { replace: true });
+          return;
+        }
         if (!response.ok) throw new Error('Could not start verification. Is python app.py running?');
         const created = await response.json() as Session;
         localStorage.setItem('safebet-phone-origin', networkOrigin);
@@ -56,7 +67,7 @@ export function AgeVerificationScreen() {
       })
       .catch((reason) => setError(reason instanceof Error ? reason.message : 'Could not start verification.'))
       .finally(() => { creatingSession.current = false; });
-  }, [session, networkOrigin, retryCount]);
+  }, [session, networkOrigin, retryCount, navigate]);
 
   useEffect(() => {
     if (!session) return;

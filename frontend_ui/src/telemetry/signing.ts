@@ -1,8 +1,8 @@
 /**
- * HMAC-SHA256 signing for telemetry points.
+ * HMAC-SHA256 signing for device-side session termination.
  *
- * Must stay byte-for-byte compatible with `submit_telemetry` in app.py, which
- * verifies `hmac.new(hmac_secret.encode('utf-8'), f"x:{x}|y:{y}|ts:{timestamp}", sha256)`.
+ * Must stay byte-for-byte compatible with `_end_request_is_authentic` in app.py, which
+ * verifies `hmac.new(hmac_secret.encode('utf-8'), f"owner:{payload}", sha256)`.
  */
 
 import { hmac } from '@noble/hashes/hmac.js';
@@ -15,17 +15,12 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 
 const encoder = new TextEncoder();
 
-// The exact string the backend signs. x, y and ts must already be integers
-export function canonicalPayload(x: number, y: number, ts: number): string {
-  return `x:${x}|y:${y}|ts:${ts}`;
-}
-
 // Import the session's hmac_secret. Key is the secret's UTF-8 bytes, not hex-decoded
 export function importHmacKey(secret: string): Uint8Array {
   return encoder.encode(secret);
 }
 
-// Sign a point; return a 64-character lowercase hex
-export function signPoint(key: Uint8Array, x: number, y: number, ts: number): string {
-  return bytesToHex(hmac(sha256, key, encoder.encode(canonicalPayload(x, y, ts))));
+// Sign a session-end message and return its lowercase hex digest.
+export function signOwnerPayload(key: Uint8Array, payload: string): string {
+  return bytesToHex(hmac(sha256, key, encoder.encode(`owner:${payload}`)));
 }

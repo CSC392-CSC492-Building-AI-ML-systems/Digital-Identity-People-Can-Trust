@@ -25,6 +25,16 @@ export function clearAuthSession(): void {
   sessionStorage.removeItem(AUTH_STORAGE_KEY);
 }
 
+export function logoutUser(): void {
+    const auth = readAuthSession();
+    clearAuthSession();
+    if (auth) {
+        void fetch('/api/auth/logout', {
+            method: 'POST', headers: { Authorization: `Bearer ${auth.token}` }, keepalive: true,
+        }).catch(() => {});
+    }
+}
+
 export async function registerUser(username: string, password: string): Promise<AuthSession> {
   const response = await fetch('/api/auth/register', {
     method: 'POST',

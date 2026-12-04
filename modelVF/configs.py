@@ -146,6 +146,8 @@ BASELINE_EMA_ALPHA = 0.05
 # Alert threshold on the session score, calibrated by evaluate_owner_profile on the
 # cross-validation folds at a 2% adult false-alarm budget.
 OWNER_ALERT_THRESHOLD = 5.2887922661907565
+# The device-side monitor qualifies an initial visit after this many bets.
+OWNER_ENROLMENT_BETS = 5
 # "Other players" profiles (no identities), built by build_owner_population.py.
 OWNER_POPULATION_PATH = MODEL_VF_DIR / "owner_population.json"
 # Learned population from population-FL rounds (does not overwrite the team base file).

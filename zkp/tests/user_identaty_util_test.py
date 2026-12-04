@@ -5,26 +5,26 @@ Validates the AAMVA barcode parser and routing logic without triggering the hard
 
 import unittest
 from unittest.mock import patch
-from user_identaty_util import get_identaty, _parse_aamva_barcode
+from zkp.user_identaty_util import get_identaty, _parse_aamva_barcode
 
 class TestUserIdentityUtil(unittest.TestCase):
 
     def test_parse_aamva_barcode_valid(self):
         """
         Test that the regex parser correctly extracts data from a valid 
-        Ontario driver's license PDF417 payload (containing tags like <LF>).
+        Ontario driver's license PDF417 payload with line-feed separated fields.
         """
         # Mock payload similar to the zxing-cpp output from an Ontario license
         mock_payload = (
-            "@<LF><RS><CR>ANSI 636012090002DL00410227ZO02680058DLDCAG<LF>"
-            "DCSGALSTYAN<LF>DACSERZH<LF>DAD<LF>DBD20240529<LF>DBB20060413<LF>"
-            "DBC1<LF>DAYUNK<LF>DAU175 cm<LF>"
+            "@\n\x1e\rANSI 636012090002DL00410227ZO02680058DLDCAG\n"
+            "DCSDEMO\nDACPLAYER\nDAD\nDBD20240529\nDBB19900413\n"
+            "DBC1\nDAYUNK\nDAU175 cm\n"
         )
         
         expected_data = {
-            "first_name": "SERZH",
-            "last_name": "GALSTYAN",
-            "birth_date": "2006-04-13"
+            "first_name": "PLAYER",
+            "last_name": "DEMO",
+            "birth_date": "1990-04-13"
         }
         
         result = _parse_aamva_barcode(mock_payload)
@@ -34,7 +34,7 @@ class TestUserIdentityUtil(unittest.TestCase):
         """
         Test the parser's fallback behavior when the payload is missing expected tags.
         """
-        mock_payload = "ANSI 123456<LF>DCSDOE<LF>" # Missing DAC (First Name) and DBB (DOB)
+        mock_payload = "ANSI 123456\nDCSDOE\n" # Missing DAC (First Name) and DBB (DOB)
         
         result = _parse_aamva_barcode(mock_payload)
         
@@ -49,7 +49,7 @@ class TestUserIdentityUtil(unittest.TestCase):
         with self.assertRaises(ValueError):
             get_identaty("passport")
 
-    @patch('user_identaty_util._get_from_drivers_license')
+    @patch('zkp.user_identaty_util._get_from_drivers_license')
     def test_get_identaty_routing(self, mock_get_license):
         """
         Test that the main routing function correctly calls the driver's license

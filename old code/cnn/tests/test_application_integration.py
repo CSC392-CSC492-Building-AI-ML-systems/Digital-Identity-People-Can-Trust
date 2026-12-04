@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import math
 from pathlib import Path
 import shutil
 import subprocess
@@ -15,6 +16,7 @@ from unittest.mock import patch
 import torch
 
 from modelVF import configs as cfg
+from modelVF.pre_training.features import extract_windows_from_stream
 
 
 _BACKEND_DEPS = all(importlib.util.find_spec(name) is not None for name in
@@ -77,23 +79,20 @@ console.log(JSON.stringify(points.map(p=>({...p,user_id:session.user_id,signatur
     def test_verified_session_cursor_model_and_federation_regression(self):
         import app as server
         from modelVF.federated_learning import fl_server
-        from modelVF.pre_training.dataset import get_session_splits
         import inference_engine
 
-        # Use an ordinary held-out participant fixture chosen by length, not
-        # by the model's score. Decisions are compared, not forced to pass.
-        if not cfg.DEFAULT_TACD_DIR.exists():
-            self.skipTest('TACD data unavailable for cursor integration fixture')
-        test_sessions = get_session_splits(seed=0)[2]
-        fixture = next((s for s in test_sessions if len(s['events']) >= 32), None)
-        if fixture is None:
-            self.skipTest('No sufficiently long held-out cursor fixture')
-        points = []
-        for x, y, ts in fixture['events']:
-            if points and ts <= points[-1]['timestamp']:
-                continue
-            points.append(dict(x=round(x), y=round(y), timestamp=int(ts),
-                               width=fixture['width'], height=fixture['height']))
+        # A generated, smooth cursor path (the TACD data is archived). Decisions
+        # are compared, not forced to pass. The windows are those the app's own
+        # feature code makes from these points, for the federation check below.
+        width, height = 1280, 800
+        points = [dict(x=round(640 + 400 * math.sin(i / 9)), y=round(400 + 250 * math.cos(i / 13)),
+                       timestamp=1_700_000_000_000 + 150 * i, width=width, height=height)
+                  for i in range(240)]
+        events = [(p['x'], p['y'], p['timestamp']) for p in points]
+        windows = extract_windows_from_stream(events, width=width, height=height)
+        if len(windows) == 0:
+            self.skipTest('Generated path produced no cursor windows')
+        fixture = {'windows': windows}
         original_hash = hashlib.sha256(cfg.CURSOR_CHECKPOINT_PATH.read_bytes()).hexdigest()
 
         with tempfile.TemporaryDirectory() as directory:

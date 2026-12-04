@@ -1,135 +1,71 @@
 /**
- * Telemetry session API and a strictly sequential, signed send queue.
+ * Session API: start a monitored session after age verification, and end it.
  *
- * Points are sent one request at a time so they always reach Flask in
- * timestamp order.
- * 
- * The backend stops a session on any non-increasing timestamp.
+ * The server verifies age and supplies the comparison population. The browser
+ * handles click and bet measurements, enrollment, and scoring locally.
  */
 
-import type { Point } from './sampler';
-import { importHmacKey, signPoint } from './signing';
+import { isOwnerProfile, type OwnerProfile } from './owner-scorer.ts';
+import { importHmacKey, signOwnerPayload } from './signing.ts';
 
-export type TelemetrySession = { userId: string; hmacSecret: string };
-
-export const MAX_QUEUE = 50;
-export const MAX_NETWORK_FAILURES = 3;
+export type SessionCredentials = { userId: string; hmacSecret: string };
+export type TelemetrySession = SessionCredentials & {
+    profileKey: string;
+    population: OwnerProfile[];
+    alertThreshold: number;
+    enrollmentBets: number;
+};
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
 /**
- * Open a telemetry session for a completed phone verification.
+ * Open a session for a completed phone verification.
  *
  * Returns null when the backend refuses it (403: missing, expired or
  * unverified). Throws on any other failure, including network errors.
  */
 export async function startTelemetrySession(
     verificationSessionId: string,
+    token: string,
     fetchFn: typeof fetch = fetch,
-): Promise<TelemetrySession | null> {
+): Promise<TelemetrySession | null | 'login-required'> {
     const response = await fetchFn('/api/session/start', {
         method: 'POST',
-        headers: JSON_HEADERS,
+        headers: { ...JSON_HEADERS, Authorization: `Bearer ${token}` },
         body: JSON.stringify({ verification_session_id: verificationSessionId }),
     });
 
+    if (response.status === 401) return 'login-required';
     if (response.status === 403) return null;
     if (response.status !== 200) throw new Error(`Session start failed (HTTP ${response.status}).`);
     const body = await response.json();
 
-    return { userId: body.user_id, hmacSecret: body.hmac_secret };
+    if (typeof body.user_id !== 'string' || !body.user_id || typeof body.hmac_secret !== 'string' || !body.hmac_secret
+        || typeof body.profile_key !== 'string' || !body.profile_key
+        || !Array.isArray(body.population) || !body.population.length || !body.population.every(isOwnerProfile)
+        || !Number.isFinite(body.alert_threshold) || !Number.isSafeInteger(body.enrollment_bets) || body.enrollment_bets < 1) {
+        throw new Error('Session start returned an invalid monitoring configuration.');
+    }
+    return {
+        userId: body.user_id,
+        hmacSecret: body.hmac_secret,
+        profileKey: body.profile_key,
+        population: body.population,
+        alertThreshold: body.alert_threshold,
+        enrollmentBets: body.enrollment_bets,
+    };
 }
 
 // End a session with a beacon, which still goes out while the page unloads
 export function endTelemetrySession(
-    userId: string,
+    session: SessionCredentials,
+    reverify = false,
     beacon: (url: string, data: Blob) => boolean = navigator.sendBeacon.bind(navigator),
 ): void {
-    const data = new Blob([JSON.stringify({ user_id: userId })], { type: 'application/json' });
-    beacon('/api/session/end', data);
-}
-
-export class TelemetryClient {
-    private queue: Point[] = [];
-    private sending = false;
-    private isStopped = false;
-    private failures = 0;
-    private key: Uint8Array | null = null;
-
-    constructor(
-        private readonly session: TelemetrySession,
-        private readonly onStop: (reason: string) => void,
-        // Wrapped, not `= fetch`: calling `this.fetchFn(...)` would run fetch with
-        // `this` set to the client, which browsers reject with "Illegal invocation".
-        private readonly fetchFn: typeof fetch = (input, init) => fetch(input, init),
-    ) {}
-
-    get stopped(): boolean {
-        return this.isStopped;
-    }
-
-    // Queue a point for sending. Drops the oldest queued point when full; no-op once stopped
-    enqueue(p: Point): void {
-        if (this.isStopped) return;
-        if (this.queue.length >= MAX_QUEUE) this.queue.shift();
-        this.queue.push(p);
-        void this.drain();
-    }
-
-    private stop(reason: string): void {
-        if (this.isStopped) return;
-        this.isStopped = true;
-        this.queue = [];
-        this.onStop(reason);
-    }
-
-    private async drain(): Promise<void> {
-        if (this.sending) return;
-        this.sending = true;
-        try {
-            while (!this.isStopped && this.queue.length > 0) {
-                // Take the point off the queue before sending. A failed point is never
-                // retried. If the request did reach Flask, resending it would look like
-                // a replay (dt <= 0) and stop the session.
-                await this.send(this.queue.shift()!);
-            }
-        } finally {
-            this.sending = false;
-        }
-    }
-
-    private async send(p: Point): Promise<void> {
-        let response: Response;
-
-        try {
-            this.key ??= importHmacKey(this.session.hmacSecret);
-            const signature = signPoint(this.key, p.x, p.y, p.ts);
-            
-            response = await this.fetchFn('/api/telemetry/submit', {
-                method: 'POST',
-                headers: JSON_HEADERS,
-                body: JSON.stringify({
-                    user_id: this.session.userId,
-                    x: p.x,
-                    y: p.y,
-                    timestamp: p.ts,
-                    width: p.width,
-                    height: p.height,
-                    signature,
-                }),
-            });
-        } catch (err) {
-            console.warn('Telemetry point failed to send:', err);
-            this.failures += 1;
-            if (this.failures >= MAX_NETWORK_FAILURES) this.stop('Lost connection to the server.');
-            return;
-        }
-
-        this.failures = 0;
-        if (response.status === 200) return;
-
-        const body = await response.json().catch(() => ({}));
-        const reason = typeof body?.reason === 'string' && body.reason ? body.reason : 'Session stopped.';
-        this.stop(reason);
+    const signature = signOwnerPayload(importHmacKey(session.hmacSecret),
+        `session-end:${session.userId}:${Number(reverify)}`);
+    const data = new Blob([JSON.stringify({ user_id: session.userId, reverify, signature })], { type: 'application/json' });
+    if (!beacon('/api/session/end', data)) {
+        void fetch('/api/session/end', { method: 'POST', body: data, keepalive: true }).catch(() => {});
     }
 }

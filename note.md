@@ -4,6 +4,14 @@
 
 All endpoints are under `/api` on the backend (in development, Vite proxies `/api` to it). Every request and response body is JSON unless stated otherwise.
 
+## Signed-in browser sessions
+
+The Mines frontend sends the account bearer token when it creates an age verification and starts a game session. The session start response includes an account-specific `profile_key` and the comparison population. The browser uses them to load and score the owner profile on the device. It sends no click or bet measurements to Flask.
+
+The browser ends a game with `POST /api/session/end`. Send `user_id`, a boolean `reverify`, and the HMAC-SHA256 hex signature over `owner:session-end:<user_id>:<0-or-1>` using the session's `hmac_secret`. Set `reverify` to `true` when the local detector stops play. Flask then retires the age verification for that session.
+
+The remaining examples describe the legacy server-side telemetry flow.
+
 ---
 
 ## What changed from the previous version
