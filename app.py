@@ -1,14 +1,13 @@
-"""Flask application server for identity verification, ZKP issuance, and telemetry monitoring.
+"""Flask application server for identity verification, ZKP issuance, and session monitoring.
 
-Coordinates document verification sessions, session lifecycle endpoints, HMAC-SHA256
-telemetry signature checks, sliding-window kinematic inference, owner-profile
-scoring of clicks and bets, and federated learning synchronization.
+Coordinates document verification sessions, session lifecycle endpoints, and
+owner-profile scoring of signed clicks and bets. (The cursor CNN and federated
+learning that used to run here are archived in ``old code/cnn``.)
 """
 
 from pathlib import Path
 import sys
 from flask import Flask, request, jsonify
-from collections import deque
 import hmac
 import hashlib
 import json
@@ -17,27 +16,15 @@ import secrets
 import time
 
 _PROJECT_ROOT = str(Path(__file__).resolve().parent)
-_MODEL_VF_DIR = str(Path(__file__).resolve().parent / "modelVF")
-_INFERENCE_DIR = str(Path(__file__).resolve().parent / "modelVF" / "inference")
-_PRE_TRAIN_DIR = str(Path(__file__).resolve().parent / "modelVF" / "pre_training")
-for _p in (_PROJECT_ROOT, _MODEL_VF_DIR, _INFERENCE_DIR, _PRE_TRAIN_DIR):
-    if _p not in sys.path:
-        sys.path.insert(0, _p)
+if _PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, _PROJECT_ROOT)
 
 from zkp import user_identaty_util, zkp_util
-import configs as cfg
-from features import compute_kinematic_step
-from inference_engine import (
-    load_model,
-    evaluate_session_window,
-    sync_from_fl_server,
-    push_dp_delta_to_fl_server,
-)
+from modelVF import configs as cfg
 from modelVF.inference.owner_profile import OwnerSession, build_profile, load_population, to_observations
 
 app = Flask(__name__)
 
-ML_MODEL, ML_MEAN, ML_STD = load_model()
 OWNER_POPULATION = load_population()
 OWNER_ALERT_REASON = "Play no longer matches the player at the start of this session."
 
@@ -166,11 +153,10 @@ def start_session():
     verification session whose document upload already produced a ZKP. That
     proof is reused and fresh session credentials are issued.
 
-    :return: JSON session credentials, ZKP proof, active FL round, or 403
-        when the verification is missing, expired, or not verified.
+    :return: JSON session credentials and ZKP proof, or 403 when the
+        verification is missing, expired, or not verified.
     :rtype: tuple[flask.Response, int]
     """
-    global ML_MODEL, ML_MEAN, ML_STD
     data = request.get_json(silent=True) or {}
 
     verification = _verification_session(data.get('verification_session_id'))
@@ -182,23 +168,9 @@ def start_session():
     user_id = secrets.token_hex(8)
     hmac_secret = secrets.token_hex(16)
 
-    ML_MODEL, ML_MEAN, ML_STD, fl_round = sync_from_fl_server(ML_MODEL, ML_MEAN, ML_STD)
-
     active_sessions[user_id] = {
         "status": "verified",
         "hmac_secret": hmac_secret,
-        "feature_window": deque(maxlen=cfg.WINDOW_SIZE),
-        "baseline_embedding": None,
-        "baseline_window_norm": None,
-        "dp_weight_delta": None,
-        "dp_window_count": 0,
-        "alert_strikes": 0,
-        "fl_round": fl_round,
-        "last_x": None,
-        "last_y": None,
-        "last_ts": None,
-        "last_v": 0.0,
-        "last_a": 0.0,
         # Owner-profile model: last action number, then learning -> checking.
         "owner_seq": 0,
         "owner_learning": [],
@@ -211,77 +183,7 @@ def start_session():
         "user_id": user_id,
         "hmac_secret": hmac_secret,
         "zkp_proof": zkp_proof,
-        "fl_round": fl_round,
     }), 200
-
-
-@app.route('/api/telemetry/submit', methods=['POST'])
-def submit_telemetry():
-    """Validate HMAC signature, compute kinematics, run model inference, and slide window.
-
-    :return: JSON pass/stop decision and HTTP status code.
-    :rtype: tuple[flask.Response, int]
-    """
-    data = request.json or {}
-    user_id = data.get('user_id')
-    x = data.get('x')
-    y = data.get('y')
-    timestamp = data.get('timestamp')
-    signature = data.get('signature')
-    width = data.get('width')
-    height = data.get('height')
-
-    if user_id not in active_sessions:
-        return jsonify({"message": "stop", "reason": "Invalid session"}), 401
-
-    session = active_sessions[user_id]
-
-    payload_str = f"x:{x}|y:{y}|ts:{timestamp}"
-    expected_sig = hmac.new(
-        session["hmac_secret"].encode('utf-8'),
-        payload_str.encode('utf-8'),
-        hashlib.sha256
-    ).hexdigest()
-
-    if not hmac.compare_digest(expected_sig, signature):
-        return jsonify({"message": "stop", "reason": "Signature mismatch"}), 403
-
-    feat_vec, new_state, status = compute_kinematic_step(
-        x, y, timestamp,
-        session["last_x"], session["last_y"], session["last_ts"],
-        session["last_v"], session["last_a"],
-        width=width, height=height,
-    )
-
-    if status == "non_positive_dt":
-        return jsonify({"message": "stop", "reason": "Replay attack or negative time delta."}), 403
-    if status == "superhuman_velocity":
-        return jsonify({"message": "stop", "reason": "Superhuman velocity detected."}), 403
-
-    session.update(new_state)
-    if status == "ok":
-        session["feature_window"].append(feat_vec)
-
-    if len(session["feature_window"]) == cfg.WINDOW_SIZE:
-        eval_res = evaluate_session_window(ML_MODEL, ML_MEAN, ML_STD, session)
-
-        # Advance by STRIDE so consecutive evaluations overlap without a full-window blind spot
-        for _ in range(cfg.STRIDE):
-            if session["feature_window"]:
-                session["feature_window"].popleft()
-
-        if eval_res["action"] != "pass" and cfg.CURSOR_MODEL_CAN_LOCK:
-            return jsonify({
-                "message": "stop",
-                "reason": eval_res["reason"],
-                "prob_minor": round(eval_res["prob_minor"], 4),
-                "prob_handoff": round(eval_res["prob_handoff"], 4),
-            }), 403
-
-        if session.get("dp_window_count", 0) >= cfg.DP_FLUSH_WINDOW_INTERVAL:
-            push_dp_delta_to_fl_server(session)
-
-    return jsonify({"message": "pass"}), 200
 
 
 @app.route('/api/telemetry/owner', methods=['POST'])
@@ -344,7 +246,7 @@ def submit_owner_action():
 
 @app.route('/api/session/end', methods=['POST'])
 def end_session():
-    """Flush remaining DP weight deltas to the FL server and wipe session memory.
+    """Wipe the session's memory, including the owner profile learned in it.
 
     :return: JSON termination confirmation and HTTP status code.
     :rtype: tuple[flask.Response, int]
@@ -353,16 +255,8 @@ def end_session():
     user_id = data.get('user_id')
 
     if user_id in active_sessions:
-        session = active_sessions[user_id]
-        fl_status = push_dp_delta_to_fl_server(session)
-
-        session["feature_window"].clear()
-        session.clear()
-        del active_sessions[user_id]
-        return jsonify({
-            "message": "Session successfully wiped and terminated.",
-            "federated_update": fl_status,
-        }), 200
+        active_sessions.pop(user_id).clear()
+        return jsonify({"message": "Session successfully wiped and terminated."}), 200
 
     return jsonify({"error": "Session not found."}), 404
 

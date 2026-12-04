@@ -1,17 +1,15 @@
 /**
- * React hook that streams cursor telemetry for as long as the calling page is mounted.
+ * React hook that monitors the session for as long as the calling page is mounted.
  *
  * It starts a session from the phone verification stored in sessionStorage,
- * samples mousemove every SAMPLE_INTERVAL_MS, sends signed points through a
- * sequential TelemetryClient, and ends the session on unmount or pagehide.
- * It also sends clicks on the game controls, and bets via recordBet, to the
- * owner-profile model (owner-telemetry.ts).
+ * sends clicks on the game controls, and bets via recordBet, to the
+ * owner-profile model (owner-telemetry.ts), and ends the session on unmount
+ * or pagehide.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { endTelemetrySession, startTelemetrySession, TelemetryClient, type TelemetrySession } from './client';
+import { endTelemetrySession, startTelemetrySession, type TelemetrySession } from './client';
 import { ClickTimer, controlOf, OwnerClient } from './owner-telemetry';
-import { nextSample, SAMPLE_INTERVAL_MS, type Point } from './sampler';
 
 export type TelemetryStatus = 'starting' | 'active' | 'stopped' | 'unverified';
 export type TelemetryState = { status: TelemetryStatus; reason: string };
@@ -30,14 +28,8 @@ export function useTelemetry() {
         let cancelled = false;
         let session: TelemetrySession | null = null;
         let ended = false;
-        let timer: number | undefined;
-        let latest: { x: number; y: number } | null = null;
-        let lastSent: Point | null = null;
         const clicks = new ClickTimer();
 
-        const onMouseMove = (event: MouseEvent) => {
-            latest = { x: event.clientX, y: event.clientY };
-        };
         const elementOf = (event: PointerEvent) => (event.target instanceof Element ? event.target : null);
         const onPointerDown = (event: PointerEvent) => {
             const control = controlOf(elementOf(event));
@@ -48,12 +40,9 @@ export function useTelemetry() {
             if (action) ownerClient.current?.send(action);
         };
 
-        const stopSampling = () => {
-            window.removeEventListener('mousemove', onMouseMove);
+        const stopListening = () => {
             document.removeEventListener('pointerdown', onPointerDown, true);
             document.removeEventListener('pointerup', onPointerUp, true);
-            if (timer !== undefined) window.clearInterval(timer);
-            timer = undefined;
             ownerClient.current?.stop();
             ownerClient.current = null;
         };
@@ -61,7 +50,7 @@ export function useTelemetry() {
         const cleanup = () => {
             if (cancelled) return;
             cancelled = true;
-            stopSampling();
+            stopListening();
             window.removeEventListener('pagehide', onPageHide);
             if (session && !ended) {
                 ended = true;
@@ -97,29 +86,16 @@ export function useTelemetry() {
                 }
 
                 session = started;
-                // Either model stopping the session stops all telemetry and locks the game.
-                const onStop = (reason: string) => {
-                    // Points still queued after cleanup get 401 once the session ends; ignore those.
+                // The owner-profile model stopping the session locks the game.
+                ownerClient.current = new OwnerClient(started, (reason) => {
+                    // Actions still queued after cleanup get 401 once the session ends; ignore those.
                     if (cancelled) return;
-                    stopSampling();
+                    stopListening();
                     setState({ status: 'stopped', reason });
-                };
-                const client = new TelemetryClient(started, onStop);
-                ownerClient.current = new OwnerClient(started, onStop);
+                });
 
-                window.addEventListener('mousemove', onMouseMove);
                 document.addEventListener('pointerdown', onPointerDown, true);
                 document.addEventListener('pointerup', onPointerUp, true);
-                timer = window.setInterval(() => {
-                    const point = nextSample(latest, lastSent, Date.now(), {
-                        width: window.innerWidth,
-                        height: window.innerHeight,
-                    });
-                    if (point) {
-                        client.enqueue(point);
-                        lastSent = point;
-                    }
-                }, SAMPLE_INTERVAL_MS);
 
                 setState({ status: 'active', reason: '' });
             },
