@@ -220,6 +220,10 @@ The `test` line shows `"all_handoffs": {"visits": 160, "alerts": 111}` (69% of h
 
 If it asks you to verify again before the fourth visit, scan your licence again. This happens because one verification only lasts 10 minutes and a limited number of page loads. Your saved profile stays in the browser.
 
+> **Try it yourself:** feel free to play around locally and see whether you get caught. Once your three learning visits are saved, start a new visit and play a few normal bets. Then change how you play: click faster or slower, hold the mouse button down longer, or bet a much bigger or smaller share of your balance. The bigger and more consistent the change, the sooner play pauses. If you keep playing the way you did in your first three visits, it should usually keep going (in testing, about 1 normal visit in 40 was wrongly paused).
+>
+> **Keep in mind:** the model was built and tuned on **synthetic** players, so it may react differently to a real person playing by hand. Trying it yourself shows the full flow working end to end. The main evidence of how well the model performs is the evaluation on held-out test players and the demo script above.
+
 ### Component 3 — Demo casino and plain-language screens
 
 **In the app:**
